@@ -36,7 +36,7 @@ The archive provides a machine-checked **Lean 4 (`v4.30.0` / Mathlib4 `v4.30.0`)
 |-- LICENSE                              # Canonical SPDX Apache-2.0 (code & Lean 4 proofs)
 |-- THIRD_PARTY_LICENSES                 # Springer style provenance & manuscript/figure copyright carve-out
 |-- SECURITY.md                          # Vulnerability reporting policy (GitHub Private Vulnerability Reporting)
-|-- CITATION.cff                         # Machine-readable citation metadata (v1.0.0)
+|-- CITATION.cff                         # Machine-readable citation metadata (v1.0.1)
 |-- .zenodo.json                         # Zenodo archival software metadata
 |-- Makefile                             # 1-command local verification targets (verify, lean, test, paper)
 |-- .gitattributes                       # Enforces LF on text/code/Lean/TeX and binary on PDF/styles

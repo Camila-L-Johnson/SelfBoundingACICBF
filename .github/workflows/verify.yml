@@ -276,6 +276,8 @@ jobs:
           import sys
           tex = Path(sys.argv[1]).read_text(encoding="utf-8")
           bbl = Path(sys.argv[2]).read_text(encoding="utf-8")
+          if r"\pdfoutput=1" not in "\n".join(tex.splitlines()[:5]):
+              raise RuntimeError(r"arXiv main.tex must declare \pdfoutput=1 within first 5 lines")
           i_ams = tex.index(r"\usepackage{amsmath")
           i_thm = tex.index(r"\usepackage{amsthm}")
           i_lst = tex.index(r"\usepackage{listings}")

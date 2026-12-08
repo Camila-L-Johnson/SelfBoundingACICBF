@@ -674,6 +674,7 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         if arxiv_py.is_file():
             import build_arxiv_bundle as bab  # noqa: E402
             conv = bab.convert_to_article_tex(tex)
+            self.assertIn(r"\pdfoutput=1", "\n".join(conv.splitlines()[:5]))
             self.assertIn(r"\documentclass[11pt]{article}", conv)
             self.assertIn(r"\bibliographystyle{plainnat}", conv)
             self.assertNotIn(r"\equalcont", conv)

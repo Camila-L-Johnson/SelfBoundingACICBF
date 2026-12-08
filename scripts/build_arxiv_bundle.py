@@ -80,6 +80,7 @@ def convert_to_article_tex(sn_tex: str) -> str:
     out = out.replace(
         r"\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}",
         "\n".join([
+            r"\pdfoutput=1",
             r"\documentclass[11pt]{article}",
             r"\usepackage[margin=1in]{geometry}",
             r"\usepackage[numbers,sort&compress]{natbib}",
@@ -256,7 +257,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--out-tar",
         type=Path,
         default=None,
-        help="Output .tar.gz path (e.g., scratch/exports/arxiv_staging/paper1_SelfBoundingACICBF_arxiv.tar.gz).",
+        help="Output .tar.gz path (e.g., build/paper1_SelfBoundingACICBF_arxiv.tar.gz).",
     )
     parser.add_argument(
         "--bbl",

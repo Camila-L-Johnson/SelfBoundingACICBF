@@ -94,9 +94,8 @@
 \title[Self-Bounding ACI as a Token-Bucket CBF Generator]{Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard Control Barrier Generator}
 
 \author*[1]{\fnm{Camila L.} \sur{Johnson}}\email{Camila.L.Johnson@proton.me}
-\equalcont{ORCID: \href{https://orcid.org/0009-0000-3565-9014}{0009-0000-3565-9014}}
 
-\affil*[1]{\orgname{Independent Researcher}}
+\affil*[1]{\orgname{Independent Researcher}, ORCID: \href{https://orcid.org/0009-0000-3565-9014}{0009-0000-3565-9014}}
 
 \abstract{\unboldmath Learned predictors increasingly drive discrete-time Control Barrier Function (CBF) safety filters, yet pairing Adaptive Conformal Inference (ACI) with Input-to-State Safe CBFs (ISSf-CBFs) creates a sharp dilemma. Bottom-clamped ACI ($\amin > 0$) allows sustained bursts of prediction misses that break safety in finite time. Unclamped canonical ACI avoids bottom clamping, but lacks a tight upper cap and outputs full-space sets at $\alpha_t \le 0$ that make active CBF quadratic programs infeasible. We show that removing any lower clamp, keeping an upper cap $\amax > 0$, and switching to a verified fail-closed backup whenever $\alpha_t \le 0$ ($e_t = 0$) makes Self-Bounding ACI algebraically identical to a Cruz discrete token bucket. This link yields a deterministic all-suffix weakly-hard $(m,k)$ breach cap that proves infinite-horizon ISSf-CBF safety with zero stochastic assumptions. We mechanize the full theory in \textsc{Lean 4} (\texttt{v4.30.0}/\texttt{mathlib4}) across 7 modules (4,719 domain lines of code, LOC). The library certifies 51 primary audited declarations within 73 source theorems and lemmas, plus 22 definitions and 1 inductive type, with zero \texttt{sorry}, zero custom axioms, and \texttt{-DwarningAsError=true}. Beyond the uniform-rate core (Sturmian sharpness, lockout dwell, right-limit Pareto jump, and IEEE-754 rounding), we prove four major extensions. First, we establish nonlinear two-rate Abel summation beating static $1/\gact$ for slow backups, two-rate rounding, a $\gbak = 0$ impossibility dichotomy, and a reserve-floor latch. Second, we prove token conservation, Foster--Lyapunov exponential uptime, Cram\'er--Lundberg roots, and a dependence-free Bonferroni multi-CBF bridge. Third, we prove workspace separation and flushed delayed 3-mode safety. Fourth, we prove acknowledgment-tracked variable-delay Credit-Escrow with delay-free dwell $D_{\mathrm{esc}} = D_0$. A pure standard-library shield, 12 diagnostics, 9 dual-query Z3 audits, regression tests, and an acyclic parity verifier accompany the proofs.}
 
@@ -633,7 +632,7 @@ elab "#verify_standard_axioms" : command => do
   for decl in auditedDecls do
     if !env.contains decl then
       throwError "AXIOM AUDIT FAILED: missing declaration '{decl}'"
-    let bad := (<- liftCoreM (Lean.collectAxioms decl)).filter (!allowedAxioms.contains .)
+    let bad := (<- liftCoreM (Lean.collectAxioms decl)).filter (fun ax => !allowedAxioms.contains ax)
     if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: '{decl}' uses {bad}"
   for (name, cinfo) in env.constants.toList do
     if isOwnedLibraryConstant env name then
@@ -641,13 +640,18 @@ elab "#verify_standard_axioms" : command => do
       | .axiomInfo _ | .opaqueInfo _ =>
         throwError "AXIOM AUDIT FAILED: custom/opaque constant '{name}' declared"
       | .thmInfo _ =>
-        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (!allowedAxioms.contains .)
+        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (fun ax => !allowedAxioms.contains ax)
         if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: '{name}' uses {bad}"
         if isPrimaryTheoremName name && !auditedDecls.contains (Lean.privateToUserName name) then
           throwError "AXIOM AUDIT FAILED: primary theorem '{name}' missing from auditedDecls"
-      | .defnInfo _ | .inductInfo _ | .ctorInfo _ =>
-        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (!allowedAxioms.contains .)
-        if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: def/induct '{name}' uses {bad}"
+      | .defnInfo _ =>
+        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (fun ax => !allowedAxioms.contains ax)
+        if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: def '{name}' uses {bad}"
+        if isPrimaryTheoremName name then
+          throwError "AXIOM AUDIT FAILED: primary name '{name}' declared as def instead of theorem"
+      | .inductInfo _ | .ctorInfo _ =>
+        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (fun ax => !allowedAxioms.contains ax)
+        if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: induct '{name}' uses {bad}"
       | _ => pure ()
 \end{lstlisting}
 Running \texttt{lake env lean -DwarningAsError=true} \texttt{SelfBoundingACICBF/\allowbreak AxiomCheck.lean} verifies 51/51 primary declarations within 73 source-authored theorems and lemmas (plus 22 definitions and 1 inductive type). It checks all 268 elaborated \texttt{.thmInfo} and 47 \texttt{.defnInfo} kernel constants strictly inside \texttt{[propext, Classical.choice, Quot.sound]}. Automated negative \texttt{--stdin} tests injecting \texttt{private axiom}, root-namespace \texttt{axiom}, \texttt{native\_decide} definitions, \texttt{opaque} constants, and unlisted root-namespace \texttt{thm*} declarations all fail closed with exit code $1$ and explicit \texttt{AXIOM AUDIT FAILED} diagnostics.
@@ -659,7 +663,7 @@ A subtle hazard in multi-theorem formalizations is citing one parameter tuple ac
   \item \leanid{witness\_core\_baseline} (Theorems~\ref{thm:tb}--\ref{thm:dwell}, \ref{thm:issf}--\ref{thm:sturmian}): Sets $\gamma=1/5, \atgt=1/20, \amax=\gaci=1/25$ ($B=1$), $\Bmax=1, \mbuf=2, M=2, D=19, k_{\mathrm{tol}}=1$. It exports \leanid{thm5\_anti\_chatter\_and\_right\_limit\_pareto} and universally quantified \leanid{thm3\_infinite\_horizon\_issf\_cbf\_safety}.
   \item \leanid{witness\_zero\_delay\_compositional} (Theorems~\ref{thm:tb}--\ref{thm:dwell}, \ref{thm:sturmian}, \ref{thm:tworate}, \ref{thm:cons}--\ref{thm:comp} at $\tau_d = 0$): Sets $\gact=1/5, \gbak=1/20, \atgt=1/20, \amax=1/50, \gaci=1/150$ ($B=3$), $M=4, \Bmax=1, \mbuf=21/5$ ($4.2$), $\hmax=9/2$ ($4.5 < 5$), $D_0=19, k_{\mathrm{tol}}=3, K_{\mathrm{stage}}=34$. It exports \leanid{thm8a\_two\_rate\_strictly\_tighter\_than\_static}, \leanid{thm9c\_constructive\_exponent\_and\_lundberg\_root}, full \leanid{thm10a\_workspace\_feasibility\_separation}, \leanid{thm10b\_staging\_finite\_termination}, and universally quantified \leanid{thm10b\_three\_mode\_composite\_safety}.
   \item \leanid{witness\_delayed\_credit\_escrow} (Theorems~\ref{thm:tb}--\ref{thm:dwell}, \ref{thm:tworate}, \ref{thm:ws}, \ref{thm:comp}(2), \ref{thm:escrow} at $\tau_d = 2$): Sets $\gact=1/5, \gbak=1/20, \atgt=1/20, \amax=1/50, \gaci=1/250$ ($B=5$, effective post-escrow headroom $B_{\mathrm{eff}} = B - \tau_d = 3$), $M=6, \Bmax=1, \mbuf=9/2$ ($4.5$), $\hmax=19/4$ ($4.75 < 5$), $D_0=19, K_{\mathrm{stage}}=45$. It clears strict BDP headroom $\tau_d \gaci < \amax$ and exports universally quantified \leanid{thm11b\_ack\_tracked\_variable\_delay\_credit\_escrow}, \leanid{thm11b\_ack\_tracked\_bdp\_throughput\_dichotomy}, and \leanid{thm10c\_flushed\_delayed\_composite\_safety}.
-  \item \leanid{witness\_rounding\_v1\_bonferroni} (Theorems~\ref{thm:rounding}, \ref{thm:tworate}(3), \ref{thm:fl}(4), \ref{thm:rawdelay}, and Proposition~\ref{prop:8cv1}): Exports universally quantified trajectory statements covering pre-/post-clamp rounding ($d_a = 9/1000, D_{\mathrm{pert}}=99$) and two-rate barrier rounding ($d_h = 1/100, m_{\mathrm{eff}}=4$). It also certifies reserve-floor authority-cap coupling ($\hfl = 1/4, K_{\mathrm{rec}}=3$), the 4-CBF Bonferroni Foster--Lyapunov bound ($p_{\mathrm{union}} \le \sum_{i=1}^4 p_i \le 1/50$), and raw delayed dwell ($D_{\mathrm{raw}} = 59$ at $\tau_d = 2$).
+  \item \leanid{witness\_rounding\_v1\_bonferroni} (Theorems~\ref{thm:rounding}, \ref{thm:tworate}(3), \ref{thm:fl}(4), \ref{thm:rawdelay}, and Proposition~\ref{prop:8cv1}): Exports universally quantified trajectory statements covering pre-/post-clamp rounding ($d_a = 9/1000, D_{\mathrm{pert}}=99$) and two-rate barrier rounding ($d_h = 1/100, m_{\mathrm{eff}}=4$). It also exports the reserve-floor authority-cap coupling inequalities at $\hfl = 1/4$ (instantiating Proposition~\ref{prop:8cv1} at $K_{\mathrm{rec}}=3$), the 4-CBF Bonferroni Foster--Lyapunov bound ($p_{\mathrm{union}} \le \sum_{i=1}^4 p_i \le 1/50$), and raw delayed dwell ($D_{\mathrm{raw}} = 59$ at $\tau_d = 2$).
 \end{itemize}
 
 \begin{table}[!p]
@@ -667,7 +671,7 @@ A subtle hazard in multi-theorem formalizations is citing one parameter tuple ac
 \setlength{\tabcolsep}{2.5pt}
 \renewcommand{\arraystretch}{0.86}
 \scriptsize
-\begin{tabular}{@{}L{0.18\textwidth}L{0.11\textwidth}L{0.535\textwidth}L{0.125\textwidth}@{}}
+\begin{tabular}{@{}L{0.18\textwidth}L{0.12\textwidth}L{0.525\textwidth}L{0.125\textwidth}@{}}
 \toprule
 Lean Module (LOC) & Paper Result & Audited \textsc{Lean 4} Declarations (51 Primary) & Checks \\
 \midrule
@@ -745,6 +749,7 @@ For full reproducibility, the closed-loop evaluations in Checks~7, 10, and~11 fo
   \item \emph{Equal-$\beta$ Delay and Variable-Jitter Sweep (Check~11; Fig.~\ref{fig:fig4}):} Exact \texttt{fractions.Fraction} simulations over $T = 20{,}000$ ticks compare $\mathrm{Raw}(B_{\mathrm{eff}})$ against $\mathrm{Escrow}(B_{\mathrm{eff}} + \tau_d)$ at $B_{\mathrm{eff}} = 1$, $\tau_d \in \{2, 5\}$, and $p \in \{0.02, 0.05\}$ (paired seeds \texttt{5000 + 10*tau\_d + 100*p}). A separate 4,000-tick variable-lag trace ($\mathrm{lag} \in \{0,1,2\}$ at $B=5, \tau_d=2$, seed \texttt{1199}) tests jitter and batched ACKs.
 \end{enumerate}
 
+\clearpage
 %% ============================================================================
 \section{Conclusion and Future Work}\label{sec:conclusion}
 %% ============================================================================
@@ -771,7 +776,7 @@ A natural next step replaces binary misses $e_t \in \{0,1\}$ and binary lockout 
   \item \textbf{Funding:} This research received no external funding.
   \item \textbf{Competing Interests:} The author declares no competing financial or non-financial interests.
   \item \textbf{Author Contributions:} Camila L. Johnson conceived the mathematical theory, designed the formalization and verification architecture, audited all machine-checked proofs and numerical artifacts, and wrote the manuscript.
-  \item \textbf{Code and Data Availability:} The complete companion artifact ships with this submission as supplementary material under the Apache-2.0 license and will be deposited in a permanent open archival repository upon publication. It includes all 7 \textsc{Lean 4} \texttt{v4.30.0} proof modules, \texttt{lake-manifest.json}, \texttt{AxiomCheck.lean}, \texttt{shield/reference\_shield.py}, the Python and Z3 verification suites, standalone regression tests, the acyclic parity verifier, and figure-generation scripts.
+  \item \textbf{Code and Data Availability:} The complete companion artifact is openly available at \url{https://github.com/Camila-L-Johnson/SelfBoundingACICBF} (code and \textsc{Lean 4} proofs under the Apache-2.0 license; manuscript and vector figures subject to author copyright and archival/journal terms in \texttt{THIRD\_PARTY\_LICENSES}). Related multi-agent concurrency tooling and its formalization are available at \url{https://github.com/Camila-L-Johnson/ConvMesh} and \url{https://github.com/Camila-L-Johnson/ConvMeshFormal}. It includes all 7 \textsc{Lean 4} \texttt{v4.30.0} proof modules, \texttt{lake-manifest.json}, \texttt{AxiomCheck.lean}, \texttt{shield/reference\_shield.py}, the Python and Z3 verification suites, standalone regression tests, the acyclic parity verifier, and figure-generation scripts.
   \item \textbf{AI Co-Development Disclosure:} In accordance with Springer Nature editorial transparency guidelines, the author discloses that large language model (LLM) assistants were used as co-development tools during algebraic exploration, hypothesis auditing, \textsc{Lean 4} tactic drafting, Python/Z3 script authoring, and editorial polishing. No LLM output was treated as a mathematical authority. Every formal claim and constructive witness is deterministically checked by the \textsc{Lean 4} \texttt{v4.30.0} kernel (\texttt{-DwarningAsError=true}, reverse-exhaustive \texttt{AxiomCheck.lean}, zero \texttt{sorry}, zero custom axioms) and cross-checked by independent Python and Z3 suites, with full human verification and responsibility for the manuscript.
 \end{itemize}
 

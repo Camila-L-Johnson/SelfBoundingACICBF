@@ -8,15 +8,17 @@ use File::Spec;
 $ENV{'SOURCE_DATE_EPOCH'} = '1704067200' unless defined $ENV{'SOURCE_DATE_EPOCH'};
 $ENV{'FORCE_SOURCE_DATE'} = '1';
 
-my $here_springer = File::Spec->catdir('.', 'styles', 'springer') . '//';
-my $sub_springer  = File::Spec->catdir('.', 'paper', 'styles', 'springer') . '//';
-my $sub_paper     = File::Spec->catdir('.', 'paper') . '//';
+my $here_springer = File::Spec->rel2abs(File::Spec->catdir('.', 'styles', 'springer')) . '//';
+my $sub_springer  = File::Spec->rel2abs(File::Spec->catdir('.', 'paper', 'styles', 'springer')) . '//';
+my $sub_paper     = File::Spec->rel2abs(File::Spec->catdir('.', 'paper')) . '//';
+my $here_dir      = File::Spec->rel2abs('.') . '//';
 
 ensure_path('TEXINPUTS', $here_springer);
 ensure_path('TEXINPUTS', $sub_springer);
 ensure_path('TEXINPUTS', $sub_paper);
 ensure_path('BSTINPUTS', $here_springer);
 ensure_path('BSTINPUTS', $sub_springer);
+ensure_path('BIBINPUTS', $here_dir);
 ensure_path('BIBINPUTS', $sub_paper);
 
 $pdf_mode        = 1;

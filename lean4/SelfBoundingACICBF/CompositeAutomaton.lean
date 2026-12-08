@@ -12,7 +12,7 @@ namespace SelfBoundingACICBF
 
 open Finset
 
-/-! ## Section 3 (Issue 3): Workspace Feasibility Separation & 3-Mode Composite Safety Filter (Theorems 10a, 10b) -/
+/-! ## Section 3: Workspace Feasibility Separation & 3-Mode Composite Safety Filter (Theorems 10a, 10b) -/
 
 /--
 Theorem 10a (Mode-Coupled Workspace Feasibility Separation):

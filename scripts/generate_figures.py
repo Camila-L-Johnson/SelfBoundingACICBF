@@ -130,12 +130,55 @@ def _save(fig: plt.Figure, out_dir: Path, name: str) -> Path:
     return dst
 
 
+def _strip_lean_comments(src: str) -> str:
+    """Remove nested Lean 4 `/- ... -/` block comments and `-- ...` line comments."""
+    out: list[str] = []
+    i = 0
+    n = len(src)
+    depth = 0
+    in_str = False
+    while i < n:
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if depth == 0 and in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if depth == 0 and ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "/" and nxt == "-":
+            depth += 1
+            i += 2
+            continue
+        if depth > 0 and ch == "-" and nxt == "/":
+            depth -= 1
+            i += 2
+            continue
+        if depth == 0 and ch == "-" and nxt == "-":
+            while i < n and src[i] != "\n":
+                i += 1
+            continue
+        if depth == 0:
+            out.append(ch)
+        elif ch == "\n":
+            out.append("\n")
+        i += 1
+    return "".join(out)
+
+
 def _parse_audited_counts(lean_dir: Path) -> tuple[int, int]:
     """Read audited primary declaration count and witness count from AxiomCheck.lean."""
-    text = (lean_dir / "AxiomCheck.lean").read_text(encoding="utf-8")
-    # Strip line comments before extracting auditedDecls
-    no_line = re.sub(r"--[^\n]*", "", text)
-    m = re.search(r"def\s+auditedDecls\s*:\s*List\s+Name\s*:=\s*\[(.*?)\]", no_line, flags=re.S)
+    text = _strip_lean_comments((lean_dir / "AxiomCheck.lean").read_text(encoding="utf-8"))
+    m = re.search(r"def\s+auditedDecls\s*:\s*List\s+Name\s*:=\s*\[(.*?)\]", text, flags=re.S)
     _require(m is not None, "Could not locate auditedDecls in AxiomCheck.lean")
     decls = re.findall(r"`SelfBoundingACICBF\.([A-Za-z0-9_]+)", m.group(1))
     witness_count = sum(1 for d in decls if d.startswith("witness_"))
@@ -199,10 +242,9 @@ def make_fig0_architecture_dag(out_dir: Path) -> None:
     for mod in domain_mods:
         raw_mod = (lean_dir / mod).read_text(encoding="utf-8")
         # Strip nested /- ... -/ block comments and -- line comments
-        no_blk = re.sub(r"/-.*?-/", "", raw_mod, flags=re.S)
-        for ln in no_blk.splitlines():
-            code_ln = ln.split("--", 1)[0]
-            if decl_re.match(code_ln):
+        stripped = _strip_lean_comments(raw_mod)
+        for ln in stripped.splitlines():
+            if decl_re.match(ln):
                 source_thm_count += 1
 
     # Row 1 (Top): Foundation

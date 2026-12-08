@@ -22,12 +22,14 @@ from fractions import Fraction
 import json
 import math
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import warnings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -382,6 +384,43 @@ class TestShieldHardening(unittest.TestCase):
         self.assertGreater(ev_big_k.v1_K_rec or 0, 690000)
         self.assertLess(ev_big_k.v1_K_rec or 0, 700000)
 
+    def test_shield_dh_and_combined_tau_da_boundary(self) -> None:
+        # SelfBoundingShield accepts d_h and forwards it to compute_safe_envelope (min_m_buf includes d_h / g_bak)
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(340, 100),
+                d_h=Fraction(1, 100),
+            )
+        sh_dh = SelfBoundingShield(
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(21, 5),
+            d_h=Fraction(1, 100),
+        )
+        self.assertAlmostEqual(sh_dh.d_h, 0.01, places=12)
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(21, 5),
+                d_h=Fraction(-1, 100),
+            )
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(21, 5),
+                d_h=Fraction(1, 2),
+            )
+        # Combined (tau_d > 0, d_a > 0) lies outside individually mechanized Lean theorems -> UserWarning
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            sh_comb = SelfBoundingShield(
+                a_max=Fraction(1, 25), g_aci=Fraction(1, 50), a_tgt=Fraction(1, 2),
+                tau_d=1, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=5,
+                d_a=Fraction(1, 1000),
+            )
+            self.assertEqual(sh_comb.tau_d, 1)
+        self.assertTrue(any("outside individually mechanized" in str(w.message) for w in caught))
+
 
 class TestDiagnosticsAndParityHardening(unittest.TestCase):
     """Diagnostics, parity, CI supply-chain, and manuscript hygiene regressions."""
@@ -495,6 +534,8 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
 
         # Rollover-immune Ubuntu LTS apt-get LaTeX build + main.bbl '???' check
         self.assertIn("latex-build:", ci)
+        self.assertIn("lmodern", ci)
+        self.assertIn("-outdir=build/pdf1", ci)
         self.assertIn("latexmk -pdf -r paper/.latexmkrc", ci)
         self.assertIn("texlive-latex-extra", ci)
         self.assertIn("texlive-fonts-recommended", ci)
@@ -509,7 +550,7 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
         self.assertNotIn(b"/CreationDate", pdf_bytes)
         self.assertNotIn(b"/ModDate", pdf_bytes)
-        self.assertNotIn(b"-08'00'", pdf_bytes)
+        self.assertIsNone(re.search(rb"D:\d{14}[+-]\d{2}'\d{2}'", pdf_bytes))
 
     def test_parity_negative_mutations_and_manuscript_hygiene(self) -> None:
         # Verify manuscript & packaging invariants directly
@@ -572,6 +613,39 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
             r4 = cpp.check_parity(copy_root)
             self.assertFalse(r4["ok"])
             bp.write_bytes(orig_bp)
+
+            # Mutation 5: internal tag in lean4/ must fail closed
+            lp = copy_root / "lean4" / "SelfBoundingACICBF" / "FosterLyapunov.lean"
+            orig_lp = lp.read_bytes()
+            lp.write_bytes(orig_lp + b"\n-- " + b"Iss" + b"ue 99 internal tag\n")
+            r5 = cpp.check_parity(copy_root)
+            self.assertFalse(r5["ok"])
+            lp.write_bytes(orig_lp)
+
+        # Nested Lean block-comment stripper parity in generate_figures.py
+        fig_py = REPO_ROOT / "scripts" / "generate_figures.py"
+        if fig_py.is_file():
+            fig_src = fig_py.read_text(encoding="utf-8")
+            self.assertIn("def _strip_lean_comments(", fig_src)
+            self.assertNotIn(r're.sub(r"/-.*?-/"', fig_src)
+            try:
+                import generate_figures as gf  # noqa: E402
+            except ImportError:
+                pass
+            else:
+                stripped = gf._strip_lean_comments("/- outer /- inner -/ theorem fake -/\ntheorem real : True := trivial")
+                self.assertNotIn("theorem fake", stripped)
+                self.assertIn("theorem real", stripped)
+
+        # Clean-room article-class arXiv TeX conversion check
+        arxiv_py = REPO_ROOT / "scripts" / "build_arxiv_bundle.py"
+        if arxiv_py.is_file():
+            import build_arxiv_bundle as bab  # noqa: E402
+            conv = bab.convert_to_article_tex(tex)
+            self.assertIn(r"\documentclass[11pt]{article}", conv)
+            self.assertNotIn(r"\equalcont", conv)
+            self.assertNotIn("thmstyleone", conv)
+            self.assertTrue(all(ord(ch) < 128 for ch in conv))
 
 
 if __name__ == "__main__":

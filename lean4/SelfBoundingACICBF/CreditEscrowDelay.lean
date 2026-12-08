@@ -12,7 +12,7 @@ namespace SelfBoundingACICBF
 
 open Finset
 
-/-! ## Section 4 (Issue 4): First-Principles Raw Delay & Credit-Escrow Delay Compensation (Theorems 11a, 11b) -/
+/-! ## Section 4: First-Principles Raw Delay & Credit-Escrow Delay Compensation (Theorems 11a, 11b) -/
 
 /-- Causal delayed observation stream `obsDelayed tau_d f t = f (t - tau_d)` if `tau_d <= t` else `0`. -/
 def obsDelayed (tau_d : ℕ) (f : ℕ → ℕ) (t : ℕ) : ℕ :=

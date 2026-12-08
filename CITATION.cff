@@ -18,6 +18,25 @@ keywords:
   - "Control Barrier Functions"
   - "Weakly-Hard Real-Time Systems"
   - "Credit-Escrow Flow Control"
+references:
+  - type: software
+    title: "conv-mesh: Zero-Dependency Cross-IDE, Model-Agnostic Concurrency Control for Multi-Agent Coding Environments"
+    authors:
+      - family-names: "Johnson"
+        given-names: "Camila L."
+        orcid: "https://orcid.org/0009-0000-3565-9014"
+    repository-code: "https://github.com/Camila-L-Johnson/ConvMesh"
+    license: Apache-2.0
+    version: "1.1.1"
+  - type: software
+    title: "conv-mesh: Formally Verified, Zero-Dependency Concurrency Control for Heterogeneous Multi-Agent Coding Environments"
+    authors:
+      - family-names: "Johnson"
+        given-names: "Camila L."
+        orcid: "https://orcid.org/0009-0000-3565-9014"
+    repository-code: "https://github.com/Camila-L-Johnson/ConvMeshFormal"
+    license: Apache-2.0
+    version: "1.1.1"
 abstract: >-
   Machine-checked Lean 4 (v4.30.0) formalization (51 primary declarations
   within 73 source-authored theorems and lemmas, audited reverse-exhaustively

@@ -1,6 +1,11 @@
 # SelfBoundingACICBF
 
+[![Verify SelfBoundingACICBF](https://github.com/Camila-L-Johnson/SelfBoundingACICBF/actions/workflows/verify.yml/badge.svg)](https://github.com/Camila-L-Johnson/SelfBoundingACICBF/actions/workflows/verify.yml)
+
 **Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard Control Barrier Generator**
+
+- **Repository:** [https://github.com/Camila-L-Johnson/SelfBoundingACICBF](https://github.com/Camila-L-Johnson/SelfBoundingACICBF)
+- **Related Repositories:** [ConvMesh](https://github.com/Camila-L-Johnson/ConvMesh) | [ConvMeshFormal](https://github.com/Camila-L-Johnson/ConvMeshFormal) | [Interactive Proof Blueprint](https://camila-l-johnson.github.io/ConvMeshFormal/)
 
 ## What Is This?
 
@@ -28,10 +33,14 @@ The archive provides a machine-checked **Lean 4 (`v4.30.0` / Mathlib4 `v4.30.0`)
 
 ```text
 .
-|-- LICENSE                              # Apache-2.0
-|-- THIRD_PARTY_LICENSES                 # Springer Nature sn-jnl.cls / sn-mathphys-num.bst provenance
+|-- LICENSE                              # Canonical SPDX Apache-2.0 (code & Lean 4 proofs)
+|-- THIRD_PARTY_LICENSES                 # Springer style provenance & manuscript/figure copyright carve-out
+|-- SECURITY.md                          # Vulnerability reporting policy (GitHub Private Vulnerability Reporting)
 |-- CITATION.cff                         # Machine-readable citation metadata (v1.0.0)
+|-- .zenodo.json                         # Zenodo archival software metadata
+|-- Makefile                             # 1-command local verification targets (verify, lean, test, paper)
 |-- .gitattributes                       # Enforces LF on text/code/Lean/TeX and binary on PDF/styles
+|-- .gitignore                           # Excludes local build/, .lake/, and transient LaTeX artifacts
 |-- requirements-z3.txt                  # Hash-locked optional Z3 5.1.0 dependency (Python 3.10-3.14)
 |-- requirements-ci.txt                  # Hash-locked optional CI & figure deps (Python 3.12-3.14)
 |-- README.md
@@ -76,6 +85,8 @@ The archive provides a machine-checked **Lean 4 (`v4.30.0` / Mathlib4 `v4.30.0`)
 
 ## Quick Start (Step-by-Step Verification)
 
+If GNU `make` is installed, run the pure-stdlib verification suite with one command (`make verify`), or include Lean 4 and LaTeX (`make lean`, `make z3`, `make figures`, `make paper`). Manual step-by-step commands follow below.
+
 ### 1. Verify All 51 Primary Declarations in Lean 4
 
 Install `elan` and `lake`, which automatically fetch `leanprover/lean4:v4.30.0`. With prebuilt Mathlib4 caches, the full build takes about 1--2 minutes on a standard 8--16 GB laptop:
@@ -119,10 +130,10 @@ You do not need `texlive-full` to compile the Springer `sn-jnl.cls` paper under 
 tlmgr install latexmk amsmath amsfonts amscls tools geometry hyperref \
   oberdiek hypcap etoolbox graphics xcolor booktabs natbib url breakurl \
   wrapfig listings upquote appendix lm ec microtype caption sttools \
-  threeparttable setspace
+  threeparttable setspace rotating
 ```
 
-Regenerate all 5 vector figures (`matplotlib==3.11.1`) via `python3 scripts/generate_figures.py`. Compile deterministically from `paper/` (`latexmk -pdf main.tex`) or from the repository root (`latexmk -pdf -r paper/.latexmkrc -outdir=build paper/main.tex`).
+Regenerate all 5 vector figures (`matplotlib==3.11.1`) via `python3 scripts/generate_figures.py`. Compile deterministically from `paper/` (`latexmk -pdf main.tex`) or from the repository root (`mkdir -p build/pdf1 && latexmk -pdf -r paper/.latexmkrc -outdir=build/pdf1 paper/main.tex`).
 
 ---
 

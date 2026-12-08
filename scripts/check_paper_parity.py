@@ -39,6 +39,12 @@ EXPECTED_FIGURES = [
     "fig4_credit_escrow_delay.pdf",
 ]
 
+APACHE_2_0_SHA256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+INTERNAL_TAG_RE = re.compile(
+    r"\b(?:Q\d{2}|R\d+-Q\d{2}|Issue\s+\d+)\b|five-persona|8c-V1|8c\s*/\s*V1|prop8c-V1",
+    flags=re.IGNORECASE,
+)
+
 
 def strip_lean_comments(src: str) -> str:
     """Remove nested Lean 4 `/- ... -/` block comments and `-- ...` line comments."""
@@ -164,6 +170,17 @@ def collect_lean_stats(lean_dir: Path) -> Tuple[Dict[str, int], Dict[str, Set[st
                     declared_thms.add(name)
                     mod_thms.add(name)
         thms_by_mod[mod] = mod_thms
+    # Scan all Lean files for internal review or legacy QA tags
+    lean_root = lean_dir.parent
+    for lean_file in sorted(lean_root.rglob("*.lean")):
+        if ".lake" in lean_file.parts:
+            continue
+        ltxt = lean_file.read_text(encoding="utf-8")
+        m_tag = INTERNAL_TAG_RE.search(ltxt)
+        if m_tag:
+            errors.append(
+                f"{lean_file.relative_to(lean_root)} contains internal QA tag: {m_tag.group(0)!r}"
+            )
     return loc_by_mod, thms_by_mod, declared_thms, all_declared_ids, errors
 
 
@@ -219,6 +236,9 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         cff_path,
         repo_root / "LICENSE",
         tpl_path,
+        repo_root / "SECURITY.md",
+        repo_root / ".zenodo.json",
+        repo_root / "Makefile",
         repo_root / ".gitattributes",
         repo_root / "requirements-z3.txt",
         repo_root / "requirements-ci.txt",
@@ -241,6 +261,12 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
             errors.append(f"Missing expected repository text file: {lf_p.relative_to(repo_root)}")
         elif b"\r\n" in lf_p.read_bytes():
             errors.append(f"CRLF line endings detected in {lf_p.relative_to(repo_root)}")
+
+    lic_path = repo_root / "LICENSE"
+    if lic_path.is_file():
+        lic_sha = hashlib.sha256(lic_path.read_bytes()).hexdigest()
+        if lic_sha != APACHE_2_0_SHA256:
+            errors.append(f"LICENSE SHA-256 mismatch vs canonical SPDX Apache-2.0: {lic_sha} != {APACHE_2_0_SHA256}")
 
     stray_root_pdfs = sorted(p.name for p in repo_root.glob("*.pdf"))
     if stray_root_pdfs:
@@ -478,8 +504,28 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         hp = repo_root / rel_hyg
         if hp.is_file():
             htxt = hp.read_text(encoding="utf-8")
-            if re.search(r"\b(?:Q\d{2}|R\d-Q\d{2})\b|five-persona|8c-V1", htxt, flags=re.I):
+            if INTERNAL_TAG_RE.search(htxt):
                 errors.append(f"{rel_hyg} contains internal review or legacy QA tag")
+
+    if r"\equalcont{ORCID:" in tex_clean:
+        errors.append("paper/main.tex misuses \\equalcont for solo-author ORCID")
+    if "https://github.com/Camila-L-Johnson/SelfBoundingACICBF" not in tex_clean:
+        errors.append("paper/main.tex missing canonical GitHub repository URL")
+    for tpl_req in ("paper/main.tex", "paper/main.pdf", "paper/figures/"):
+        if tpl_req not in tpl:
+            errors.append(f"THIRD_PARTY_LICENSES missing manuscript/figure carve-out scope: {tpl_req}")
+    sec_path = repo_root / "SECURITY.md"
+    if sec_path.is_file():
+        sec_txt = sec_path.read_text(encoding="utf-8")
+        if "https://github.com/Camila-L-Johnson/SelfBoundingACICBF/security/advisories/new" not in sec_txt:
+            errors.append("SECURITY.md missing GitHub Private Vulnerability Reporting advisory URL")
+    zen_path = repo_root / ".zenodo.json"
+    if zen_path.is_file():
+        def _reject_nonfinite(val: str) -> object:
+            raise ValueError(f"Non-finite JSON constant in .zenodo.json: {val}")
+        zen_obj = json.loads(zen_path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite)
+        if zen_obj.get("license") != "Apache-2.0":
+            errors.append(".zenodo.json license must be 'Apache-2.0'")
 
     if "Theorems 1-11" in cff or "Proposition 8c-V1" in cff:
         errors.append("CITATION.cff still uses legacy flat numbering (Theorems 1-11 / Proposition 8c-V1)")

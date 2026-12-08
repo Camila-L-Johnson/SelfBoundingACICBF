@@ -34,6 +34,7 @@ import math
 import random
 import sys
 from typing import Optional, Union
+import warnings
 
 Number = Union[int, float, Fraction, Decimal]
 
@@ -329,7 +330,15 @@ def compute_safe_envelope(
     d_h: Number = 0.0,
     p_bar_sum: Optional[Number] = None,
 ) -> EnvelopeResult:
-    """Fail-closed parameter synthesizer matching Lean Theorems 3.1-6.2 and Proposition 4.1."""
+    """Fail-closed parameter synthesizer matching Lean Theorems 3.1-6.2 and Proposition 4.1.
+
+    Note on combined delay and perturbation (`tau_d > 0` and `d_a > 0`):
+    Lean 4 separately mechanizes IEEE-754 threshold rounding (`thm7_*` at
+    `tau_d = 0`) and variable-delay Credit-Escrow (`thm11b_*` at `d_a = 0`).
+    When both `tau_d > 0` and `d_a > 0` are supplied together, the combined
+    regime lies outside the individually mechanized Lean 4 theorems and relies
+    on conservative runtime headroom (`a_max - tau_d * g_aci > 2 * d_a`).
+    """
     if isinstance(tau_d, bool) or not isinstance(tau_d, int) or tau_d < 0:
         raise ValueError(f"tau_d must be a non-negative integer; got {tau_d}")
 
@@ -466,10 +475,10 @@ class SelfBoundingShield:
 
     __slots__ = (
         "a_max", "g_aci", "a_tgt", "tau_d", "g_act", "g_bak", "B_max", "m_buf",
-        "h_floor", "h_handoff", "d_a", "in_flight", "mode", "lag_fault",
+        "h_floor", "h_handoff", "d_a", "d_h", "in_flight", "mode", "lag_fault",
         "_tick_open", "_pending_act", "_act_ring", "_ring_pos", "_window_act",
         "_a_max_f", "_g_aci_f", "_a_tgt_f", "_g_act_f", "_g_bak_f", "_B_max_f",
-        "_m_buf_f", "_h_floor_f", "_h_handoff_f", "_d_a_f", "_a_conf_f",
+        "_m_buf_f", "_h_floor_f", "_h_handoff_f", "_d_a_f", "_d_h_f", "_a_conf_f",
     )
 
     def __init__(
@@ -486,7 +495,17 @@ class SelfBoundingShield:
         h_floor: Number = Fraction(0, 1),
         h_handoff: Optional[Number] = None,
         d_a: Number = Fraction(0, 1),
+        d_h: Number = Fraction(0, 1),
     ) -> None:
+        """Initialize the O(1) exact-Fraction runtime shield.
+
+        Note on combined `(tau_d > 0, d_a > 0)`:
+        The Lean 4 formalization mechanizes `d_a > 0` at `tau_d = 0` (`thm7_*`)
+        and `tau_d > 0` at `d_a = 0` (`thm11b_*`). Passing both `tau_d > 0` and
+        `d_a > 0` together enters an unmechanized combined regime where
+        `bdp_headroom_strict` (`a_max - tau_d * g_aci > 2 * d_a`) should be
+        verified explicitly; a `UserWarning` is emitted in this combined mode.
+        """
         if isinstance(tau_d, bool) or not isinstance(tau_d, int) or tau_d < 0:
             raise ValueError(f"tau_d must be a non-negative integer; got {tau_d}")
 
@@ -499,6 +518,7 @@ class SelfBoundingShield:
         m_buf_f = _to_exact_fraction(m_buf, "m_buf")
         h_floor_f = _to_exact_fraction(h_floor, "h_floor")
         d_a_f = _to_exact_fraction(d_a, "d_a")
+        d_h_f = _to_exact_fraction(d_h, "d_h")
 
         if a_max_f <= 0 or g_aci_f <= 0 or not (Fraction(0) < a_tgt_f < Fraction(1)):
             raise ValueError("Invalid ACI parameters")
@@ -510,6 +530,8 @@ class SelfBoundingShield:
             raise ValueError(f"h_floor must satisfy h_floor <= m_buf; got {h_floor} > {m_buf}")
         if d_a_f < 0:
             raise ValueError(f"d_a must be non-negative; got {d_a}")
+        if d_h_f < 0:
+            raise ValueError(f"d_h must be non-negative; got {d_h}")
         if d_a_f > 0 and (
             d_a_f >= g_aci_f * a_tgt_f
             or d_a_f >= g_aci_f * (1 - a_tgt_f)
@@ -519,6 +541,14 @@ class SelfBoundingShield:
         if a_max_f < tau_d * g_aci_f:
             raise ValueError(
                 f"Escrow cap guard violated: a_max={a_max} < tau_d*g_aci={tau_d * float(g_aci_f)}"
+            )
+        if tau_d > 0 and d_a_f > 0:
+            warnings.warn(
+                "Combined (tau_d > 0, d_a > 0) regime is outside individually mechanized "
+                "Lean 4 theorems (thm7_* at tau_d=0, thm11b_* at d_a=0); verify "
+                "bdp_headroom_strict (a_max - tau_d*g_aci > 2*d_a) before deployment.",
+                UserWarning,
+                stacklevel=2,
             )
 
         env = compute_safe_envelope(
@@ -532,6 +562,7 @@ class SelfBoundingShield:
             m_buf=m_buf_f,
             h_floor=h_floor_f,
             d_a=d_a_f,
+            d_h=d_h_f,
         )
 
         if g_bak_f > 0:
@@ -571,6 +602,7 @@ class SelfBoundingShield:
         self._h_floor_f = h_floor_f
         self._h_handoff_f = h_handoff_f
         self._d_a_f = d_a_f
+        self._d_h_f = d_h_f
         self._a_conf_f = a_max_f
 
         self.a_max = _require_finite(a_max_f, "a_max")
@@ -584,6 +616,7 @@ class SelfBoundingShield:
         self.h_floor = _require_finite(h_floor_f, "h_floor")
         self.h_handoff = _require_finite(h_handoff_f, "h_handoff")
         self.d_a = _require_finite(d_a_f, "d_a")
+        self.d_h = _require_finite(d_h_f, "d_h")
 
         self.in_flight = 0
         self.mode = "simplex"

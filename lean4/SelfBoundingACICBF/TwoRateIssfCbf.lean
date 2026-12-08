@@ -3,7 +3,7 @@ SelfBoundingACICBF/TwoRateIssfCbf.lean
 ======================================
 Module 3 of 7: Nonlinear Two-Rate Abel Summation & Asymmetric Backup Safety
 (Theorem 8a), Zero-Drift Backup Impossibility Dichotomy (Theorem 8b), and
-Reserve-Floor Closed-Loop Safe Latch & Damped Recovery (Proposition 8c / V1).
+Reserve-Floor Closed-Loop Safe Latch & Damped Recovery (Proposition 4.1).
 -/
 
 import SelfBoundingACICBF.LinearIssfCbf
@@ -12,7 +12,7 @@ namespace SelfBoundingACICBF
 
 open Finset
 
-/-! ## Section 1 (Issue 1): Asymmetric Two-Rate Recharge & Zero-Drift Dichotomy (Theorems 8a, 8b, Prop 8c) -/
+/-! ## Section 1: Asymmetric Two-Rate Recharge & Zero-Drift Dichotomy (Theorems 8a, 8b, Prop 4.1) -/
 
 /-- Two-rate contraction ratio `r = (1 - g_act) / (1 - g_bak) in (0, 1)`. -/
 noncomputable def twoRateRatio (g_act g_bak : ℝ) : ℝ :=
@@ -740,7 +740,7 @@ theorem thm8b_zero_drift_finite_horizon_cap
   have hm_sub : m_buf - h t' ≤ d t' := le_max_right _ _
   linarith
 
-/-- Shared Geometric Recharge Unrolling Lemma (reused by `prop8c`, `prop8c-V1`, and `thm10b`). -/
+/-- Shared Geometric Recharge Unrolling Lemma (reused by Proposition 4.1 and `thm10b`). -/
 lemma geom_recharge_unroll
     (gamma m_buf : ℝ) (h1g_nn : 0 ≤ 1 - gamma)
     (h : ℕ → ℝ) (hstep : ∀ t, h (t + 1) ≥ (1 - gamma) * h t + gamma * m_buf) :
@@ -756,7 +756,7 @@ lemma geom_recharge_unroll
     linarith
 
 /--
-Proposition 8c-V1 (Reserve-Floor Closed-Loop Safe Latch & Damped Recovery at `g_bak = 0`):
+Proposition 4.1 (Reserve-Floor Closed-Loop Safe Latch & Damped Recovery at `g_bak = 0`):
 Extends Proposition 8c to an arbitrary reserve margin `h_floor >= 0` (`B_max + h_floor < m_buf`,
 `g_act * (m_buf - h_floor) < B_max`), proving:
 1. Strict ordering `h_floor < h_gate(h_floor) < m_buf` and strictly positive authority floor

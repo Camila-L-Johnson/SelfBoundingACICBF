@@ -1,0 +1,40 @@
+{
+  "title": "Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard Control Barrier Generator",
+  "version": "1.0.0",
+  "upload_type": "software",
+  "license": "Apache-2.0",
+  "creators": [
+    {
+      "name": "Johnson, Camila L.",
+      "affiliation": "Independent Researcher",
+      "orcid": "0009-0000-3565-9014"
+    }
+  ],
+  "keywords": [
+    "Lean 4",
+    "Automated Reasoning",
+    "Adaptive Conformal Inference",
+    "Control Barrier Functions",
+    "Weakly-Hard Real-Time Systems",
+    "Credit-Escrow Flow Control",
+    "Formal Verification",
+    "Z3 SMT"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/Camila-L-Johnson/SelfBoundingACICBF",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/Camila-L-Johnson/ConvMesh",
+      "relation": "references",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/Camila-L-Johnson/ConvMeshFormal",
+      "relation": "references",
+      "scheme": "url"
+    }
+  ]
+}

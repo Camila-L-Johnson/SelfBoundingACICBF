@@ -26,3 +26,14 @@ third-party publisher works distributed strictly under their upstream terms:
      36d0c3273a59d48dc6a9c7b080dfa1ec50dc10229d8751568d1f2e490ffa5ecc
    - SHA-256 (`sn-mathphys-num.bst`):
      b3a7c7fbcc1e7f9619de634fcea2f5bb7a245818a5942bc576e40ea001633332
+
+2. Manuscript, Compiled PDF, and Vector Figures (Author Copyright Carve-Out)
+   - Scope: `paper/main.tex`, `paper/main.pdf`, and `paper/figures/*.pdf`
+   - Copyright (c) 2026 Camila L. Johnson. All rights reserved.
+   - Carve-Out Notice: Unlike the Apache-2.0 source code, Lean 4 proofs,
+     diagnostic scripts, and test suites listed above, the manuscript text,
+     compiled PDF, and vector figures are excluded from the Apache-2.0 grant.
+     They are distributed for arXiv preprint hosting under the arXiv.org
+     non-exclusive perpetual distribution license and prepared for publication
+     in Springer Nature's Journal of Automated Reasoning (JAR) under Springer
+     Nature manuscript publication and copyright terms.

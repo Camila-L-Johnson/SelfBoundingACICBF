@@ -12,7 +12,7 @@ namespace SelfBoundingACICBF
 
 open Finset
 
-/-! ## Section 2 (Issue 2): Token Conservation & Foster-Lyapunov Exponential Lockout Bound (Theorems 9a, 9b, 9c) -/
+/-! ## Section 2: Token Conservation & Foster-Lyapunov Exponential Lockout Bound (Theorems 9a, 9b, 9c) -/
 
 /-- Per-tick top-cap token overflow `capLoss = max(0, b + r - err - B)`. -/
 def capLoss (B r b err : ℝ) : ℝ :=

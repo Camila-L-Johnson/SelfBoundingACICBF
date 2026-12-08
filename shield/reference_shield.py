@@ -405,13 +405,16 @@ def compute_safe_envelope(
 
     # Theorem 3.4(3) / Theorem 4.4(3) barrier rounding effective target margin m_eff
     m_eff_f: Optional[Fraction] = m_buf_f
+    if d_h_f > 0 and g_bak_f == 0:
+        raise ValueError(
+            f"Theorem 4.4(3) barrier-rounding guard violated: d_h={d_h} > 0 is unabsorbable when g_bak == 0"
+        )
     if m_buf_f is not None and d_h_f > 0:
-        rate_round = g_bak_f if g_bak_f > 0 else g_act_f
-        if d_h_f >= rate_round * m_buf_f:
+        if d_h_f >= g_bak_f * m_buf_f:
             raise ValueError(
-                f"Theorem 4.4(3) barrier-rounding guard violated: d_h={d_h} >= rate*m_buf"
+                f"Theorem 4.4(3) barrier-rounding guard violated: d_h={d_h} >= g_bak*m_buf"
             )
-        m_eff_f = m_buf_f - d_h_f / rate_round
+        m_eff_f = m_buf_f - d_h_f / g_bak_f
 
     if g_bak_f == 0:
         phi_dec: Optional[Decimal] = None
@@ -567,10 +570,10 @@ class SelfBoundingShield:
 
         if g_bak_f > 0:
             min_req_f = _to_exact_fraction(env.min_m_buf, "min_m_buf")
-            if m_buf_f < min_req_f:
+            if m_buf_f <= min_req_f:
                 raise ValueError(
-                    f"Theorem 5.5 buffer guard violated: m_buf={float(m_buf_f):.6f} < "
-                    f"certified min_m_buf={env.min_m_buf:.6f}"
+                    f"Theorem 5.5 buffer guard violated: m_buf={float(m_buf_f):.6f} <= "
+                    f"certified min_m_buf={env.min_m_buf:.6f} (strict slack required for finite staging)"
                 )
             if h_handoff is None:
                 h_handoff_f = min_req_f
@@ -582,6 +585,11 @@ class SelfBoundingShield:
                     raise ValueError(
                         f"Theorem 5.5 Flushed Entry Guard violated: h_handoff={float(h_handoff_f):.6f} "
                         f"< certified min_m_buf={env.min_m_buf:.6f}"
+                    )
+                if h_handoff_f >= m_buf_f:
+                    raise ValueError(
+                        f"Theorem 5.5 finite-staging guard violated: h_handoff={float(h_handoff_f):.6f} "
+                        f">= m_buf={float(m_buf_f):.6f} (causes asymptotic staging deadlock when g_bak > 0)"
                     )
         else:
             # Zero-drift (g_bak == 0): Proposition 4.1 V1 reserve-floor or finite-horizon mode
@@ -803,13 +811,15 @@ class SelfBoundingShield:
         h_f = _try_exact_fraction(h_val)
         if h_f is None:
             return 0.0
-        raw_f = ((1 - self._g_act_f) * h_f + self._g_act_f * self._m_buf_f - self._h_floor_f) / self._B_max_f
+        raw_f = (
+            (1 - self._g_act_f) * h_f + self._g_act_f * self._m_buf_f - self._h_floor_f - self._d_h_f
+        ) / self._B_max_f
         if raw_f <= 0:
             return 0.0
         cand_exact_f = min(Fraction(1, 1), raw_f)
         h_flt = float(h_f) if abs(h_f) < Fraction(10**300, 1) else None
         if h_flt is not None:
-            base_flt = (1.0 - self.g_act) * h_flt + self.g_act * self.m_buf
+            base_flt = (1.0 - self.g_act) * h_flt + self.g_act * self.m_buf - self.d_h
             if not math.isfinite(base_flt) or base_flt < self.h_floor:
                 return 0.0
             if not math.isfinite(self.B_max) or self.B_max <= 0.0:
@@ -825,13 +835,18 @@ class SelfBoundingShield:
         # Strictly O(1) bounded directed downward rounding (at most 16 ULPs)
         for _ in range(16):
             exact_ok = (
-                (1 - self._g_act_f) * h_f + self._g_act_f * self._m_buf_f - Fraction(rho) * self._B_max_f
+                (1 - self._g_act_f) * h_f + self._g_act_f * self._m_buf_f
+                - Fraction(rho) * self._B_max_f - self._d_h_f
                 >= self._h_floor_f
             )
             flt_ok = (
                 True
                 if h_flt is None
-                else ((1.0 - self.g_act) * h_flt + self.g_act * self.m_buf - rho * self.B_max >= self.h_floor)
+                else (
+                    (1.0 - self.g_act) * h_flt + self.g_act * self.m_buf
+                    - rho * self.B_max - self.d_h
+                    >= self.h_floor
+                )
             )
             if exact_ok and flt_ok:
                 return max(0.0, min(1.0, rho))
@@ -875,7 +890,7 @@ def _run_self_tests() -> None:
     sh = SelfBoundingShield(
         a_max=Fraction(1, 50), g_aci=Fraction(1, 250), a_tgt=Fraction(1, 20), tau_d=2,
         g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=Fraction(9, 2),
-        h_floor=Fraction(1, 4), h_handoff=Fraction(9, 2),
+        h_floor=Fraction(1, 4),
     )
     rng = random.Random(2026)
     pending: dict[int, list[int]] = {}
@@ -906,7 +921,7 @@ def _run_self_tests() -> None:
     sh_057 = SelfBoundingShield(
         a_max=Fraction(57, 1000), g_aci=Fraction(1, 50), a_tgt=Fraction(1, 20),
         tau_d=0, g_act=Fraction(1, 2), g_bak=Fraction(1, 2),
-        B_max=1, m_buf=Fraction(19, 10), h_handoff=Fraction(19, 10),
+        B_max=1, m_buf=Fraction(19, 10),
     )
     h_057 = Fraction(19, 10)
     acts_057 = []
@@ -919,7 +934,7 @@ def _run_self_tests() -> None:
 
     sh_19 = SelfBoundingShield(
         a_max=Fraction(1, 150), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 9),
-        tau_d=0, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=Fraction(5, 1), h_handoff=Fraction(5, 1),
+        tau_d=0, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=Fraction(5, 1),
     )
     cur_l, max_l = 0, 0
     for _ in range(200):
@@ -935,7 +950,7 @@ def _run_self_tests() -> None:
     # 5. Runtime safety guards: drain, NaN/None/bool/int, re-entry, sliding-window lag, floor
     sh_drain = SelfBoundingShield(
         a_max=Fraction(1, 50), g_aci=Fraction(1, 250), a_tgt=Fraction(1, 20), tau_d=2,
-        g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(9, 2), h_handoff=Fraction(9, 2),
+        g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(9, 2),
     )
     m1, a1 = sh_drain.step_dispatch(h_val=Fraction(9, 2), simplex_feasible=False)
     _require(m1 == "aci" and a1 == 1 and sh_drain.in_flight == 1, "drain step 1 failed")
@@ -982,7 +997,7 @@ def _run_self_tests() -> None:
     # Sliding-window lag fault detection (catches both overdue tau_d=1 and B=tau_d=2 deadlock)
     sh_lag = SelfBoundingShield(
         a_max=Fraction(1, 50), g_aci=Fraction(1, 100), a_tgt=Fraction(1, 20), tau_d=2,
-        g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=Fraction(4, 1), h_handoff=Fraction(4, 1),
+        g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=Fraction(4, 1),
     )
     r_l0 = sh_lag.step_dispatch(h_val=Fraction(4, 1), simplex_feasible=False)
     _require(r_l0 == ("aci", 1), f"lag step 0: {r_l0}")

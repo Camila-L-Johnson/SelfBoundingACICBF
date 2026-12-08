@@ -3,8 +3,8 @@ title: "Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket
 message: "If you use this Lean 4 formalization, reference shield, or diagnostic suite, please cite it using the metadata below."
 type: software
 license: Apache-2.0
-version: "1.0.0"
-date-released: "2026-12-07"
+version: "1.0.1"
+date-released: "2026-12-08"
 repository-code: "https://github.com/Camila-L-Johnson/SelfBoundingACICBF"
 authors:
   - family-names: "Johnson"
@@ -27,7 +27,7 @@ references:
         orcid: "https://orcid.org/0009-0000-3565-9014"
     repository-code: "https://github.com/Camila-L-Johnson/ConvMesh"
     license: Apache-2.0
-    version: "1.1.1"
+    version: "1.2.0"
   - type: software
     title: "conv-mesh: Formally Verified, Zero-Dependency Concurrency Control for Heterogeneous Multi-Agent Coding Environments"
     authors:
@@ -36,7 +36,7 @@ references:
         orcid: "https://orcid.org/0009-0000-3565-9014"
     repository-code: "https://github.com/Camila-L-Johnson/ConvMeshFormal"
     license: Apache-2.0
-    version: "1.1.1"
+    version: "1.2.0"
 abstract: >-
   Machine-checked Lean 4 (v4.30.0) formalization (51 primary declarations
   within 73 source-authored theorems and lemmas, audited reverse-exhaustively

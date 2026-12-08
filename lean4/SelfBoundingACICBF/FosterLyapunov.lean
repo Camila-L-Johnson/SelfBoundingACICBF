@@ -247,7 +247,7 @@ noncomputable def expectedLyap (p_fn : ℕ → ℝ → ℝ) (B r theta : ℝ) : 
 
 /--
 Theorem 9b (Part 2 -- Constructive Finite-Horizon Expected Lockout Bound):
-For ANY adapted time-varying state-dependent miss probability `0 <= p_fn t b <= p < r` and
+For ANY time-varying bucket-Markov miss probability `0 <= p_fn t b <= p < r` and
 initial bucket `b_0 <= B`, the exact expected lockout count over `T` steps satisfies
 `(C_lock + C_act) * E[N_lock(T)] <= T * C_act + (V_theta(b_0) - 1)`.
 Notice that at full-bucket initialization `b_0 = B`, `V_theta(B) - 1 = 0`, so the transient

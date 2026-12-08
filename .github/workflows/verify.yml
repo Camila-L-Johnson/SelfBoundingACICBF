@@ -263,3 +263,34 @@ jobs:
                   raise RuntimeError(f"Timezone offset leak found in {p_str}")
           print("LATEX_DETERMINISM_AND_METADATA_OK")
           PY
+
+      - name: Build and compile clean-room article-class arXiv source tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/build_arxiv_bundle.py --out-tar build/paper1_arxiv_ci.tar.gz
+          mkdir -p build/arxiv_compile
+          tar -xzf build/paper1_arxiv_ci.tar.gz -C build/arxiv_compile
+          python3 - build/arxiv_compile/main.tex build/arxiv_compile/main.bbl <<'PY'
+          from pathlib import Path
+          import sys
+          tex = Path(sys.argv[1]).read_text(encoding="utf-8")
+          bbl = Path(sys.argv[2]).read_text(encoding="utf-8")
+          i_ams = tex.index(r"\usepackage{amsmath")
+          i_thm = tex.index(r"\usepackage{amsthm}")
+          i_lst = tex.index(r"\usepackage{listings}")
+          i_hyp = tex.index("{hyperref}")
+          if not (i_ams < i_hyp and i_thm < i_hyp and i_lst < i_hyp):
+              raise RuntimeError("hyperref must load strictly after amsmath, amsthm, and listings")
+          if r"\begin{barticle}" in bbl or "BioMed_Central" in bbl:
+              raise RuntimeError("Springer BMC macros found in arXiv main.bbl")
+          print("ARXIV_BUNDLE_PREFLIGHT_OK")
+          PY
+          cd build/arxiv_compile
+          SOURCE_DATE_EPOCH=1704067200 pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null
+          SOURCE_DATE_EPOCH=1704067200 pdflatex -interaction=nonstopmode -halt-on-error main.tex >/dev/null
+          if grep -E "LaTeX Warning: (Reference|Citation).*undefined" main.log; then
+            echo "ERROR: Undefined reference/citation in arXiv article build!"
+            exit 1
+          fi
+          echo "ARXIV_TARBALL_PDFLATEX_OK"

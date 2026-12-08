@@ -50,7 +50,7 @@ class TestShieldHardening(unittest.TestCase):
     def test_settle_tick_rejects_nan_and_float_counts(self) -> None:
         sh = SelfBoundingShield(
             a_max=Fraction(1, 25), g_aci=Fraction(1, 25), a_tgt=Fraction(1, 20),
-            tau_d=0, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=2, h_handoff=2,
+            tau_d=0, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=2,
         )
         for _ in range(2):
             sh.step_dispatch(h_val=2, simplex_feasible=False)
@@ -421,6 +421,38 @@ class TestShieldHardening(unittest.TestCase):
             self.assertEqual(sh_comb.tau_d, 1)
         self.assertTrue(any("outside individually mechanized" in str(w.message) for w in caught))
 
+    def test_dh_damped_authority_unabsorbable_zero_drift_and_staging_deadlock_guards(self) -> None:
+        # Unabsorbable (g_bak == 0, d_h > 0) must be rejected by compute_safe_envelope & SelfBoundingShield
+        with self.assertRaises(ValueError):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=0, a_tgt=Fraction(1, 20),
+                a_max=Fraction(1, 25), g_aci=Fraction(1, 25), B_max=1, m_buf=2, d_h=Fraction(1, 20),
+            )
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 25), g_aci=Fraction(1, 25), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=0, B_max=1, m_buf=2, d_h=Fraction(1, 20),
+            )
+
+        # damped_authority must subtract d_h so tick-1 next barrier stays >= h_floor under worst-case -d_h
+        sh_dh_da = SelfBoundingShield(
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=5,
+            h_floor=Fraction(1, 4), d_h=Fraction(1, 20),
+        )
+        for h_in in (Fraction(1, 4), Fraction(1, 2), Fraction(1, 1)):
+            rho = sh_dh_da.damped_authority(h_in)
+            h_next = Fraction(4, 5) * h_in + Fraction(1, 5) * 5 - Fraction(rho) * 1 - Fraction(1, 20)
+            self.assertGreaterEqual(h_next, Fraction(1, 4), f"h_in={h_in}, rho={rho}, h_next={h_next}")
+
+        # Asymptotic staging deadlock guard: h_handoff >= m_buf when g_bak > 0 must be rejected
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(21, 5),
+                h_handoff=Fraction(21, 5),
+            )
+
 
 class TestDiagnosticsAndParityHardening(unittest.TestCase):
     """Diagnostics, parity, CI supply-chain, and manuscript hygiene regressions."""
@@ -637,14 +669,18 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
                 self.assertNotIn("theorem fake", stripped)
                 self.assertIn("theorem real", stripped)
 
-        # Clean-room article-class arXiv TeX conversion check
+        # Clean-room article-class arXiv TeX conversion check (hyperref strictly after amsmath/amsthm/listings)
         arxiv_py = REPO_ROOT / "scripts" / "build_arxiv_bundle.py"
         if arxiv_py.is_file():
             import build_arxiv_bundle as bab  # noqa: E402
             conv = bab.convert_to_article_tex(tex)
             self.assertIn(r"\documentclass[11pt]{article}", conv)
+            self.assertIn(r"\bibliographystyle{plainnat}", conv)
             self.assertNotIn(r"\equalcont", conv)
             self.assertNotIn("thmstyleone", conv)
+            self.assertLess(conv.index(r"\usepackage{amsmath"), conv.index("{hyperref}"))
+            self.assertLess(conv.index(r"\usepackage{amsthm}"), conv.index("{hyperref}"))
+            self.assertLess(conv.index(r"\usepackage{listings}"), conv.index("{hyperref}"))
             self.assertTrue(all(ord(ch) < 128 for ch in conv))
 
 

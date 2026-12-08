@@ -15,10 +15,14 @@ from __future__ import annotations
 import argparse
 import gzip
 import io
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
 from typing import Optional, Sequence
 
 FIXED_MTIME = 1704067200
@@ -79,7 +83,6 @@ def convert_to_article_tex(sn_tex: str) -> str:
             r"\documentclass[11pt]{article}",
             r"\usepackage[margin=1in]{geometry}",
             r"\usepackage[numbers,sort&compress]{natbib}",
-            r"\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}",
             r"\setlength{\emergencystretch}{3em}",
             r"\raggedbottom",
             r"\providecommand{\botrule}{\bottomrule}",
@@ -90,6 +93,20 @@ def convert_to_article_tex(sn_tex: str) -> str:
         ]),
         1,
     )
+    # Load hyperref strictly AFTER amsmath/amsthm/listings (right before \hypersetup)
+    if r"\hypersetup{" not in out:
+        raise ValueError("Could not locate \\hypersetup{ anchor for late hyperref loading")
+    out = out.replace(
+        r"\hypersetup{",
+        "\\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}\n\\hypersetup{",
+        1,
+    )
+    if r"\bibliographystyle{" not in out and r"\bibliography{references}" in out:
+        out = out.replace(
+            r"\bibliography{references}",
+            "\\bibliographystyle{plainnat}\n\\bibliography{references}",
+            1,
+        )
 
     # Convert \title[short]{full} -> \title{full}
     title_arg, title_full = _extract_braced(out, r"\title")
@@ -139,19 +156,59 @@ def convert_to_article_tex(sn_tex: str) -> str:
     return out
 
 
+def _compile_plainnat_bbl(repo_root: Path, article_tex: bytes) -> bytes:
+    """Compile a clean article+natbib (plainnat) main.bbl from paper/references.bib."""
+    if not shutil.which("pdflatex") or not shutil.which("bibtex"):
+        raise RuntimeError(
+            "pdflatex and bibtex are required to build a clean plainnat main.bbl (or pass --bbl <plainnat.bbl>)"
+        )
+    bib_src = repo_root / "paper" / "references.bib"
+    if not bib_src.is_file():
+        raise FileNotFoundError(f"references.bib not found: {bib_src}")
+    with tempfile.TemporaryDirectory(prefix="sbaci_arxiv_bbl_") as td:
+        work = Path(td)
+        (work / "main.tex").write_bytes(article_tex)
+        (work / "references.bib").write_bytes(bib_src.read_bytes().replace(b"\r\n", b"\n"))
+        fig_dst = work / "figures"
+        fig_dst.mkdir()
+        for fname in sorted(EXPECTED_FIGURES):
+            shutil.copy2(repo_root / "paper" / "figures" / fname, fig_dst / fname)
+        env = dict(os.environ, SOURCE_DATE_EPOCH=str(FIXED_MTIME))
+        p1 = subprocess.run(
+            ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+            cwd=str(work), env=env, capture_output=True, text=True, check=False,
+        )
+        if p1.returncode != 0:
+            raise RuntimeError(f"pdflatex pass 1 failed while building plainnat .bbl:\n{p1.stdout[-1200:]}")
+        pb = subprocess.run(
+            ["bibtex", "main"],
+            cwd=str(work), env=env, capture_output=True, text=True, check=False,
+        )
+        if pb.returncode != 0:
+            raise RuntimeError(f"bibtex failed while building plainnat .bbl:\n{pb.stdout[-800:]}\n{pb.stderr[-400:]}")
+        bbl_path = work / "main.bbl"
+        if not bbl_path.is_file():
+            raise RuntimeError("bibtex succeeded without producing main.bbl")
+        return bbl_path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def write_arxiv_tarball(
     repo_root: Path,
     out_tar: Path,
     bbl_path: Optional[Path] = None,
 ) -> Path:
-    """Create deterministic `.tar.gz` containing article `main.tex`, `main.bbl`, and 5 figures."""
+    """Create deterministic `.tar.gz` containing article `main.tex`, clean `plainnat` `main.bbl`, and 5 figures."""
     tex_src = (repo_root / "paper" / "main.tex").read_text(encoding="utf-8")
     article_tex = convert_to_article_tex(tex_src).encode("ascii")
 
-    bbl_file = bbl_path if bbl_path is not None else (repo_root / "paper" / "main.bbl")
-    if not bbl_file.is_file():
-        raise FileNotFoundError(f"Precompiled main.bbl not found: {bbl_file}")
-    bbl_bytes = bbl_file.read_bytes().replace(b"\r\n", b"\n")
+    if bbl_path is not None:
+        if not bbl_path.is_file():
+            raise FileNotFoundError(f"Precompiled main.bbl not found: {bbl_path}")
+        bbl_bytes = bbl_path.read_bytes().replace(b"\r\n", b"\n")
+    else:
+        bbl_bytes = _compile_plainnat_bbl(repo_root, article_tex)
+    if b"\\begin{barticle}" in bbl_bytes or b"BioMed_Central" in bbl_bytes:
+        raise ValueError("Refusing to pack Springer BMC main.bbl into article-class arXiv tarball; compile plainnat .bbl")
 
     members: list[tuple[str, bytes]] = [
         ("main.bbl", bbl_bytes),

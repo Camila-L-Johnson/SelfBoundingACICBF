@@ -46,7 +46,7 @@ def _atomic_write_lf(out_path: Path, payload: str) -> None:
         raise
 
 
-def make_solver(timeout_ms: int = 12000, seed: int = 42) -> z3.Solver:
+def make_solver(timeout_ms: int = 30000, seed: int = 42) -> z3.Solver:
     z3.set_param("smt.random_seed", seed)
     z3.set_param("nlsat.seed", seed)
     s = z3.Solver()
@@ -543,31 +543,40 @@ def audit_7_two_rate_rounding_and_bonferroni() -> Dict[str, Any]:
 
 
 def audit_8_pre_and_post_clamp_rounding_and_dwell() -> Dict[str, Any]:
-    """Dual-query QF_LIRA BMC of Theorem 3.4 (pre-clamp, post-clamp, D_pert dwell, & d_a < a_max guard)."""
-    # (A1) Pre-clamp invariant & tighter beta_pre = a_max/g_aci + 1 - a_eff over T=6 ticks
+    """Dual-query QF_LIRA BMC of Theorem 3.4 (pre-clamp, post-clamp, D_pert dwell, & d_a < a_max guard).
+
+    Note on exact scale reduction for (A1)/(A2): all real states and parameters
+    `(a_t, eta_t, a_max, d_a)` are strictly positively homogeneous of degree 1 in
+    `g_aci > 0`. Rescaling by `1 / g_aci` (`M = a_max / g_aci`, `D = d_a / g_aci`,
+    `u_t = a_t / g_aci`, `e_t = eta_t / g_aci`) is an exact bijection preserving
+    every inequality, sign guard (`a_t <= 0 <=> u_t <= 0`), clamp (`min`), and
+    suffix bound while eliminating symbolic `1 / g_aci` division so Z3 stays in
+    pure QF_LIRA (avoiding nonlinear `nlsat` timeouts across Linux/Windows builds).
+    """
+    # (A1) Pre-clamp invariant & tighter beta_pre = M + 1 - a_eff over T=6 ticks
     s_pre = make_solver()
     T = 6
-    am_p, ga_p, at_p, da_p = z3.Reals("am_p ga_p at_p da_p")
-    s_pre.add(am_p > 0, ga_p > 0, at_p > 0, at_p < 1)
-    s_pre.add(da_p >= 0, da_p < ga_p * at_p, da_p < ga_p * (1 - at_p))
-    ap = [z3.Real(f"pa_{t}") for t in range(T + 1)]
-    etap = [z3.Real(f"peta_{t}") for t in range(T)]
+    M_p, at_p, D_p = z3.Reals("M_p at_p D_p")
+    s_pre.add(M_p > 0, at_p > 0, at_p < 1)
+    s_pre.add(D_p >= 0, D_p < at_p, D_p < 1 - at_p)
+    up = [z3.Real(f"pu_{t}") for t in range(T + 1)]
+    ep = [z3.Real(f"pe_{t}") for t in range(T)]
     errp = [z3.Int(f"perr_{t}") for t in range(T)]
-    s_pre.add(ap[0] > -ga_p * (1 - at_p) - da_p, ap[0] <= am_p)
+    s_pre.add(up[0] > -(1 - at_p) - D_p, up[0] <= M_p)
     for t in range(T):
-        s_pre.add(etap[t] >= -da_p, etap[t] <= da_p)
-        s_pre.add(z3.Or(errp[t] == 0, errp[t] == 1), z3.Implies(ap[t] <= 0, errp[t] == 0))
-        nxt_p = ap[t] + ga_p * (at_p - z3.ToReal(errp[t])) + etap[t]
-        s_pre.add(ap[t + 1] == z3.If(am_p <= nxt_p, am_p, nxt_p))
+        s_pre.add(ep[t] >= -D_p, ep[t] <= D_p)
+        s_pre.add(z3.Or(errp[t] == 0, errp[t] == 1), z3.Implies(up[t] <= 0, errp[t] == 0))
+        nxt_p = up[t] + (at_p - z3.ToReal(errp[t])) + ep[t]
+        s_pre.add(up[t + 1] == z3.If(M_p <= nxt_p, M_p, nxt_p))
 
     s_pre.push()
-    s_pre.add(da_p > 0, z3.Sum(errp) >= 1)
+    s_pre.add(D_p > 0, z3.Sum(errp) >= 1)
     sat_pre = _check(s_pre)
     s_pre.pop()
 
-    aeff_p = at_p + da_p / ga_p
-    beta_pre = am_p / ga_p + 1 - aeff_p
-    pre_inv_viols = [z3.Or(ap[t] <= -ga_p * (1 - at_p) - da_p, ap[t] > am_p) for t in range(T + 1)]
+    aeff_p = at_p + D_p
+    beta_pre = M_p + 1 - aeff_p
+    pre_inv_viols = [z3.Or(up[t] <= -(1 - at_p) - D_p, up[t] > M_p) for t in range(T + 1)]
     pre_suf_viols = [
         z3.Sum([z3.ToReal(errp[st + j]) for j in range(k)]) >= k * aeff_p + beta_pre
         for st in range(T)
@@ -578,30 +587,30 @@ def audit_8_pre_and_post_clamp_rounding_and_dwell() -> Dict[str, Any]:
     unsat_pre = _check(s_pre)
     s_pre.pop()
 
-    # (A2) Post-clamp invariant & exact beta_post = a_max/g_aci + 1 - a_tgt over T=6 ticks
+    # (A2) Post-clamp invariant & exact beta_post = M + 1 - a_tgt over T=6 ticks
     s = make_solver()
-    a_max, g_aci, a_tgt, d_a = z3.Reals("a_max g_aci a_tgt d_a")
-    s.add(a_max > 0, g_aci > 0, a_tgt > 0, a_tgt < 1)
-    s.add(d_a >= 0, d_a < g_aci * a_tgt, d_a < g_aci * (1 - a_tgt), d_a < a_max)
-    a = [z3.Real(f"ra_{t}") for t in range(T + 1)]
-    eta = [z3.Real(f"reta_{t}") for t in range(T)]
+    M_q, a_tgt, D_q = z3.Reals("M_q a_tgt D_q")
+    s.add(M_q > 0, a_tgt > 0, a_tgt < 1)
+    s.add(D_q >= 0, D_q < a_tgt, D_q < 1 - a_tgt, D_q < M_q)
+    u = [z3.Real(f"ru_{t}") for t in range(T + 1)]
+    eq = [z3.Real(f"re_{t}") for t in range(T)]
     err = [z3.Int(f"rerr_{t}") for t in range(T)]
-    s.add(a[0] > -g_aci * (1 - a_tgt) - d_a, a[0] <= a_max + d_a)
+    s.add(u[0] > -(1 - a_tgt) - D_q, u[0] <= M_q + D_q)
     for t in range(T):
-        s.add(eta[t] >= -d_a, eta[t] <= d_a)
-        s.add(z3.Or(err[t] == 0, err[t] == 1), z3.Implies(a[t] <= 0, err[t] == 0))
-        nxt_raw = a[t] + g_aci * (a_tgt - z3.ToReal(err[t]))
-        s.add(a[t + 1] == z3.If(a_max <= nxt_raw, a_max, nxt_raw) + eta[t])
+        s.add(eq[t] >= -D_q, eq[t] <= D_q)
+        s.add(z3.Or(err[t] == 0, err[t] == 1), z3.Implies(u[t] <= 0, err[t] == 0))
+        nxt_raw = u[t] + (a_tgt - z3.ToReal(err[t]))
+        s.add(u[t + 1] == z3.If(M_q <= nxt_raw, M_q, nxt_raw) + eq[t])
 
     s.push()
-    s.add(d_a > 0, z3.Sum(err) >= 1)
+    s.add(D_q > 0, z3.Sum(err) >= 1)
     sat_post = _check(s)
     s.pop()
 
-    a_eff = a_tgt + d_a / g_aci
-    beta_post = a_max / g_aci + 1 - a_tgt
+    a_eff = a_tgt + D_q
+    beta_post = M_q + 1 - a_tgt
     inv_viols = [
-        z3.Or(a[t] <= -g_aci * (1 - a_tgt) - d_a, a[t] > a_max + d_a) for t in range(T + 1)
+        z3.Or(u[t] <= -(1 - a_tgt) - D_q, u[t] > M_q + D_q) for t in range(T + 1)
     ]
     suf_viols = [
         z3.Sum([z3.ToReal(err[st + j]) for j in range(k)]) >= k * a_eff + beta_post

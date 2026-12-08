@@ -1,0 +1,28 @@
+THIRD-PARTY LICENSES AND STYLE FILE PROVENANCE
+==============================================
+
+The Lean 4 formalization (`lean4/`), runtime shield (`shield/`), Python/Z3
+diagnostic and plotting scripts (`diagnostics/`, `scripts/`), and standalone
+regression tests (`tests/`) in this repository are authored independently
+under the project's primary code license (Apache-2.0).
+
+The vendored LaTeX journal style files under `paper/styles/springer/` are
+third-party publisher works distributed strictly under their upstream terms:
+
+1. Springer Nature LaTeX Journal Article Template (December 2024 release)
+   - Directory: `paper/styles/springer/`
+   - Files: `sn-jnl.cls`, `sn-mathphys-num.bst` (`2024/07/19 v1.1`)
+   - Upstream Portal:
+     https://www.springernature.com/gp/authors/campaigns/latex-author-support
+   - Upstream Package Archive:
+     https://cms-resources.apps.public.k8s.springernature.io/springer-cms/rest/v1/content/18782940/data/v12
+   - Archive SHA-256:
+     812e76dcaa9c28dc1bff1fb6065d51729b67d4ea140552a05088317414a3ecae
+   - License: LaTeX Project Public License (LPPL) (`sn-jnl.cls`: LPPL 1.3c
+     or later; `sn-mathphys-num.bst`: LPPL 1.0 or later), provided unmodified
+     for preparing manuscripts for Springer Nature journals (including
+     Journal of Automated Reasoning).
+   - SHA-256 (`sn-jnl.cls`):
+     36d0c3273a59d48dc6a9c7b080dfa1ec50dc10229d8751568d1f2e490ffa5ecc
+   - SHA-256 (`sn-mathphys-num.bst`):
+     b3a7c7fbcc1e7f9619de634fcea2f5bb7a245818a5942bc576e40ea001633332

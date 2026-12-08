@@ -1,0 +1,14 @@
+# Enforce deterministic LF line endings across all source, Lean, JSON, TeX, and CI files
+* text=auto eol=lf
+*.lean text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.tex text eol=lf
+*.bib text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.cff text eol=lf
+*.txt text eol=lf
+.latexmkrc text eol=lf
+*.pdf binary
+paper/styles/** binary

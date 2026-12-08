@@ -1,0 +1,264 @@
+name: Verify SelfBoundingACICBF
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean4-verify:
+    name: Lean 4 v4.30.0 Build & Module-Provenance Axiom Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install hash-verified elan v4.5.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          ELAN_VER="v4.5.0"
+          ELAN_SHA="797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4"
+          ELAN_URL="https://github.com/leanprover/elan/releases/download/${ELAN_VER}/elan-x86_64-unknown-linux-gnu.tar.gz"
+          curl --proto '=https' --tlsv1.2 -sSfL "$ELAN_URL" -o "$RUNNER_TEMP/elan.tar.gz"
+          echo "${ELAN_SHA}  ${RUNNER_TEMP}/elan.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/elan-extract"
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP/elan-extract"
+          "$RUNNER_TEMP/elan-extract/elan-init" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch prebuilt Mathlib4 v4.30.0 Olean cache
+        working-directory: lean4
+        run: lake exe cache get
+
+      - name: Build all Lean modules (-DwarningAsError=true)
+        working-directory: lean4
+        run: lake build
+
+      - name: Run fail-closed module-provenance kernel axiom audit
+        working-directory: lean4
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT=$(lake env lean -DwarningAsError=true SelfBoundingACICBF/AxiomCheck.lean)
+          echo "$OUT"
+          echo "$OUT" | grep -Fq "AXIOM AUDIT PASSED: 51/51 primary declarations"
+
+      - name: Verify AxiomCheck --stdin negative-injection rejection
+        working-directory: lean4
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          src = Path("SelfBoundingACICBF/AxiomCheck.lean").read_text(encoding="utf-8")
+          marker = "\n#verify_standard_axioms\n"
+          if marker not in src:
+              raise RuntimeError("Missing standalone #verify_standard_axioms invocation")
+          head, tail = src.rsplit(marker, 1)
+          attacks = {
+              "priv_axiom": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "namespace SelfBoundingACICBF\n"
+                  "private axiom sneaky_priv : False\n"
+                  "end SelfBoundingACICBF\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "root_axiom": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "axiom sneaky_root : False\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "native_def": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "namespace SelfBoundingACICBF\n"
+                  "def sneaky_nd : 1 + 1 = 2 := by native_decide\n"
+                  "end SelfBoundingACICBF\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "opaque_const": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "namespace SelfBoundingACICBF\n"
+                  "opaque sneaky_op : Nat\n"
+                  "end SelfBoundingACICBF\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "root_unlisted_thm": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "theorem thm99_unlisted_root : True := trivial\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+          }
+          for kind, inj in attacks.items():
+              payload = head + "\n" + inj + marker + tail
+              p = subprocess.run(
+                  ["lake", "env", "lean", "--stdin", "-DwarningAsError=true"],
+                  input=payload.encode("utf-8"),
+                  capture_output=True,
+                  timeout=120,
+              )
+              combined = (p.stdout + p.stderr).decode("utf-8", errors="replace")
+              if p.returncode == 0 or "AXIOM AUDIT FAILED:" not in combined:
+                  sys.stderr.write(f"FAIL {kind}: rc={p.returncode}\n{combined}\n")
+                  sys.exit(1)
+              print(f"NEGATIVE_TEST_BLOCKED_OK: {kind}")
+          PY
+
+  python-z3-verify:
+    name: Pure-Stdlib Shield, Tests, Diagnostics, Parity, Z3 & Figures (Normal + -O)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@8d9ed9ac5c53483de85588cdf95a591a75ab9f55 # v5.5.0
+        with:
+          python-version: "3.12"
+
+      - name: Run pure-stdlib reference shield self-tests (normal + -O)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 shield/reference_shield.py
+          python3 -O shield/reference_shield.py
+
+      - name: Run standalone pure-stdlib regression tests (normal + -O)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          python3 -O -m unittest discover -s tests -v
+
+      - name: Verify pure-stdlib diagnostics match committed LF report (normal + -O)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 diagnostics/run_diagnostics.py --no-write > "$RUNNER_TEMP/diag_live.json"
+          diff -u diagnostics/diagnostics_report.json "$RUNNER_TEMP/diag_live.json"
+          python3 -O diagnostics/run_diagnostics.py --no-write > "$RUNNER_TEMP/diag_opt.json"
+          diff -u diagnostics/diagnostics_report.json "$RUNNER_TEMP/diag_opt.json"
+
+      - name: Run acyclic pure-stdlib paper-artifact parity verifier (normal + -O)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_paper_parity.py
+          python3 -O scripts/check_paper_parity.py
+
+      - name: Install hash-locked optional Z3 and Matplotlib dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --require-hashes -r requirements-ci.txt
+
+      - name: Verify deterministic dual-query Z3 SMT report parity (normal + -O)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 diagnostics/z3_smt_crosscheck.py --no-write > "$RUNNER_TEMP/z3_live.json"
+          diff -u diagnostics/z3_crosscheck_report.json "$RUNNER_TEMP/z3_live.json"
+          python3 -O diagnostics/z3_smt_crosscheck.py --no-write > "$RUNNER_TEMP/z3_opt.json"
+          diff -u diagnostics/z3_crosscheck_report.json "$RUNNER_TEMP/z3_opt.json"
+
+      - name: Regenerate vector figures (-O) and verify parity with paper/figures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -O scripts/generate_figures.py --out-dir "$RUNNER_TEMP/figs"
+          python3 - "$RUNNER_TEMP/figs" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          tz_leak_re = re.compile(rb"/(?:CreationDate|ModDate)\s*\(D:\d{14}[+-]\d{2}'\d{2}'\)")
+          gen_dir = Path(sys.argv[1])
+          ref_dir = Path("paper/figures")
+          gen_names = sorted(p.name for p in gen_dir.glob("*.pdf"))
+          ref_names = sorted(p.name for p in ref_dir.glob("*.pdf"))
+          if gen_names != ref_names or len(ref_names) != 5:
+              raise RuntimeError(f"Figure filename mismatch: gen={gen_names}, ref={ref_names}")
+          for name in ref_names:
+              g = (gen_dir / name).read_bytes()
+              r = (ref_dir / name).read_bytes()
+              if not g.startswith(b"%PDF-") or b"%%EOF" not in g[-64:]:
+                  raise RuntimeError(f"Generated figure invalid PDF structure: {name}")
+              if tz_leak_re.search(g) or tz_leak_re.search(r):
+                  raise RuntimeError(f"Local timezone offset leak detected in {name}")
+              ratio = len(g) / max(len(r), 1)
+              if not (0.75 <= ratio <= 1.25):
+                  raise RuntimeError(f"Unexpected PDF size drift for {name}: gen={len(g)}, ref={len(r)}")
+          print(f"FIGURE_PARITY_OK: {len(ref_names)}/5 PDFs verified")
+          PY
+
+  latex-build:
+    name: Frozen Ubuntu LTS TeX Live Deterministic Manuscript Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install GPG-signed Ubuntu LTS TeX Live packages (rollover-immune)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexmk \
+            texlive-latex-base \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-fonts-recommended
+
+      - name: Verify deterministic LaTeX build, zero undefined refs/citations, and metadata hygiene
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pdf1" "$RUNNER_TEMP/pdf2"
+          latexmk -pdf -r paper/.latexmkrc -outdir="$RUNNER_TEMP/pdf1" paper/main.tex
+          sleep 2
+          latexmk -pdf -r paper/.latexmkrc -outdir="$RUNNER_TEMP/pdf2" paper/main.tex
+          if grep -E "LaTeX Warning: (Reference|Citation).*undefined" "$RUNNER_TEMP/pdf1/main.log"; then
+            echo "ERROR: Undefined LaTeX references or citations detected!"
+            exit 1
+          fi
+          if grep -Fq "???" "$RUNNER_TEMP/pdf1/main.bbl"; then
+            echo "ERROR: Unresolved '???' entry found in compiled main.bbl!"
+            exit 1
+          fi
+          SHA1=$(sha256sum "$RUNNER_TEMP/pdf1/main.pdf" | awk '{print $1}')
+          SHA2=$(sha256sum "$RUNNER_TEMP/pdf2/main.pdf" | awk '{print $1}')
+          echo "PDF build 1 SHA-256: $SHA1"
+          echo "PDF build 2 SHA-256: $SHA2"
+          if [ "$SHA1" != "$SHA2" ]; then
+            echo "ERROR: Non-deterministic PDF output across identical builds!"
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/pdf1/main.pdf" "paper/main.pdf" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          tz_leak_re = re.compile(rb"D:\d{14}[+-]\d{2}'\d{2}'")
+          for p_str in sys.argv[1:]:
+              raw = Path(p_str).read_bytes()
+              if not raw.startswith(b"%PDF-"):
+                  raise RuntimeError(f"Invalid PDF header: {p_str}")
+              for bad in (b"/CreationDate", b"/ModDate"):
+                  if bad in raw:
+                      raise RuntimeError(f"Metadata leak {bad!r} found in {p_str}")
+              if tz_leak_re.search(raw):
+                  raise RuntimeError(f"Timezone offset leak found in {p_str}")
+          print("LATEX_DETERMINISM_AND_METADATA_OK")
+          PY

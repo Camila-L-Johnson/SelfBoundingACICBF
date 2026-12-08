@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: "Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard Control Barrier Generator"
+message: "If you use this Lean 4 formalization, reference shield, or diagnostic suite, please cite it using the metadata below."
+type: software
+license: Apache-2.0
+version: "1.0.0"
+date-released: "2026-12-07"
+repository-code: "https://github.com/Camila-L-Johnson/SelfBoundingACICBF"
+authors:
+  - family-names: "Johnson"
+    given-names: "Camila L."
+    email: "Camila.L.Johnson@proton.me"
+    orcid: "https://orcid.org/0009-0000-3565-9014"
+keywords:
+  - "Lean 4"
+  - "Automated Reasoning"
+  - "Adaptive Conformal Inference"
+  - "Control Barrier Functions"
+  - "Weakly-Hard Real-Time Systems"
+  - "Credit-Escrow Flow Control"
+abstract: >-
+  Machine-checked Lean 4 (v4.30.0) formalization (51 primary declarations
+  within 73 source-authored theorems and lemmas, audited reverse-exhaustively
+  by module provenance), zero-dependency O(1) exact-Fraction reference shield,
+  acyclic paper-artifact parity verifier, pure-stdlib unittest regression
+  suite, and exact rational/Z3 verification suite for Self-Bounding
+  Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard
+  Control Barrier Generator (Theorems 3.1-6.2 and Proposition 4.1, including
+  two-rate rounding, dependence-free multi-CBF Bonferroni bridge,
+  flushed-pipeline delayed 3-mode composition, and four universally
+  quantified constructive witnesses).

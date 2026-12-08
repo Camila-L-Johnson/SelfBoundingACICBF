@@ -1,0 +1,782 @@
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{upquote}
+\usepackage{microtype}
+\ifdefined\DisableLigatures
+  \DisableLigatures[f,-]{encoding = T1, family = tt*}
+\fi
+
+\ifdefined\pdfsuppressptexinfo
+  \pdfsuppressptexinfo=-1
+\fi
+\ifdefined\pdfinfoomitdate
+  \pdfinfoomitdate=1
+\fi
+\ifdefined\pdftrailerid
+  \pdftrailerid{}
+\fi
+\hypersetup{
+  pdftitle={Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard Control Barrier Generator},
+  pdfauthor={Camila L. Johnson},
+  pdfcreator={},
+  pdfproducer={},
+  pdfkeywords={Lean 4, Automated Reasoning, Adaptive Conformal Inference, Control Barrier Functions, Weakly-Hard Real-Time Systems, Credit-Escrow Flow Control}
+}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\DeclareRobustCommand{\leanid}[1]{{\ttfamily\def\_{\textunderscore\allowbreak}#1}}
+
+\theoremstyle{thmstyleone}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}{Proposition}[section]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{corollary}{Corollary}[section]
+
+\theoremstyle{thmstyletwo}
+\newtheorem{remark}{Remark}[section]
+
+\theoremstyle{thmstylethree}
+\newtheorem{definition}{Definition}[section]
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  upquote=true,
+  frame=single,
+  rulecolor=\color{black!25},
+  xleftmargin=0.6em,
+  xrightmargin=0.6em
+}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\atgt}{\alpha_{\mathrm{tgt}}}
+\newcommand{\amax}{\alpha_{\max}}
+\newcommand{\amin}{\alpha_{\min}}
+\newcommand{\gaci}{\gamma_{\mathrm{aci}}}
+\newcommand{\gact}{\gamma_{\mathrm{act}}}
+\newcommand{\gbak}{\gamma_{\mathrm{bak}}}
+\newcommand{\mbuf}{m_{\mathrm{buf}}}
+\newcommand{\Bmax}{B_{\max}}
+\newcommand{\hmax}{h_{\max}}
+\newcommand{\hfl}{h_{\mathrm{floor}}}
+\newcommand{\hgate}{h_{\mathrm{gate}}}
+\newcommand{\hho}{h_{\mathrm{ho}}}
+\newcommand{\Phic}{\Phi_{\infty}^{\mathrm{closed}}}
+\newcommand{\Phitwo}{\Phi_{\mathrm{2\text{-}rate}}^{\mathrm{closed}}}
+\newcommand{\PhitwoT}{\Phi_{\mathrm{2\text{-}rate},T}}
+% Disambiguated symbols (Table 1)
+\newcommand{\eobs}{\alpha^{\mathrm{esc}}}
+\newcommand{\nflt}{n^{\mathrm{flt}}}
+\newcommand{\Nflt}{N^{\mathrm{flt}}}
+\newcommand{\Mpr}{\mathcal{M}_{p,r}}
+
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+
+\raggedbottom
+
+\begin{document}
+
+\title[Self-Bounding ACI as a Token-Bucket CBF Generator]{Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard Control Barrier Generator}
+
+\author*[1]{\fnm{Camila L.} \sur{Johnson}}\email{Camila.L.Johnson@proton.me}
+\equalcont{ORCID: \href{https://orcid.org/0009-0000-3565-9014}{0009-0000-3565-9014}}
+
+\affil*[1]{\orgname{Independent Researcher}}
+
+\abstract{\unboldmath Learned predictors increasingly drive discrete-time Control Barrier Function (CBF) safety filters, yet pairing Adaptive Conformal Inference (ACI) with Input-to-State Safe CBFs (ISSf-CBFs) creates a sharp dilemma. Bottom-clamped ACI ($\amin > 0$) allows sustained bursts of prediction misses that break safety in finite time. Unclamped canonical ACI avoids bottom clamping, but lacks a tight upper cap and outputs full-space sets at $\alpha_t \le 0$ that make active CBF quadratic programs infeasible. We show that removing any lower clamp, keeping an upper cap $\amax > 0$, and switching to a verified fail-closed backup whenever $\alpha_t \le 0$ ($e_t = 0$) makes Self-Bounding ACI algebraically identical to a Cruz discrete token bucket. This link yields a deterministic all-suffix weakly-hard $(m,k)$ breach cap that proves infinite-horizon ISSf-CBF safety with zero stochastic assumptions. We mechanize the full theory in \textsc{Lean 4} (\texttt{v4.30.0}/\texttt{mathlib4}) across 7 modules (4,719 domain lines of code, LOC). The library certifies 51 primary audited declarations within 73 source theorems and lemmas, plus 22 definitions and 1 inductive type, with zero \texttt{sorry}, zero custom axioms, and \texttt{-DwarningAsError=true}. Beyond the uniform-rate core (Sturmian sharpness, lockout dwell, right-limit Pareto jump, and IEEE-754 rounding), we prove four major extensions. First, we establish nonlinear two-rate Abel summation beating static $1/\gact$ for slow backups, two-rate rounding, a $\gbak = 0$ impossibility dichotomy, and a reserve-floor latch. Second, we prove token conservation, Foster--Lyapunov exponential uptime, Cram\'er--Lundberg roots, and a dependence-free Bonferroni multi-CBF bridge. Third, we prove workspace separation and flushed delayed 3-mode safety. Fourth, we prove acknowledgment-tracked variable-delay Credit-Escrow with delay-free dwell $D_{\mathrm{esc}} = D_0$. A pure standard-library shield, 12 diagnostics, 9 dual-query Z3 audits, regression tests, and an acyclic parity verifier accompany the proofs.}
+
+\keywords{Lean 4, Automated Reasoning, Adaptive Conformal Inference, Control Barrier Functions, Weakly-Hard Real-Time Systems, Credit-Escrow Flow Control}
+
+\pacs[MSC Classification]{68V15, 68V20, 93D23, 93C55, 62G15}
+
+\maketitle
+
+%% ============================================================================
+\section{Introduction}\label{sec:intro}
+%% ============================================================================
+
+Deploying learned perception and motion predictors inside safety-critical controllers forces a hard trade-off between safety and agility. Control Barrier Functions (CBFs)~\cite{ames2019} and their discrete-time variants~\cite{agrawal2017} act as mathematical safety shields that keep a physical state inside a safe zone $\{x : h(x) \ge 0\}$. Input-to-State Safe CBFs (ISSf-CBFs)~\cite{kolathaya2019} extend this guarantee to systems pushed by bounded disturbances. However, guarding $\{x : h(x) \ge 0\}$ with a fixed worst-case margin $\mbuf$ against peak prediction error $\Bmax$ requires $\mbuf \ge \Bmax / \gamma$. On a compact workspace with physical ceiling $\hmax$, that static margin can exceed $\hmax$ itself and leave zero safe starting states.
+
+To shrink overly cautious margins, engineers often wrap a learned predictor in Adaptive Conformal Inference (ACI)~\cite{gibbs2021,gibbs2024}, which adjusts prediction intervals online to target a miss rate $\atgt \in (0,1)$. Yet standard ACI runs into two roadblocks inside CBF control:
+\begin{enumerate}
+  \item \emph{Canonical unclamped ACI becomes infeasible or too loose:} When the threshold turns non-positive ($\alpha_t < 0$ in~\cite{gibbs2021}, or $\alpha_t \le 0$ under the infinite-quantile rule in~\cite{gibbs2024}), canonical ACI outputs a vacuous full-space prediction set ($\hat{C}_t = \mathcal{Y}$, forcing $e_t = 0$). That empty-constraint set makes an active CBF quadratic program (CBF-QP) infeasible. Meanwhile, lacking a small upper cap $\amax \ll 1$ allows $O(1/\gaci)$ back-to-back misses and blocks positive-drift tuning ($p < \atgt$).
+  \item \emph{Bottom-clamped ACI breaks hard safety:} Many practical robotics filters avoid vacuous sets by clamping $\alpha_t$ inside $[\amin, \amax]$ with $\amin > 0$. Because $\alpha_t$ can never drop to zero, the controller never locks out. Under distribution shift, persistent misses ($e_t = 1$) then drive $h_T < 0$ in finite time whenever $\gamma \mbuf < \Bmax$.
+\end{enumerate}
+
+This paper resolves both roadblocks through a simple algebraic bridge linking conformal control, network calculus, weakly-hard real-time systems, and discrete ISSf-CBFs. Think of the idea as a \emph{token bucket}---a small budget of allowed prediction misses. Every tick refills the budget slowly by $r = \atgt$, up to a ceiling $B = \amax / \gaci$. Every prediction miss spends one full token. Whenever the budget reaches zero ($\alpha_t \le 0$), the shield enters fail-closed lockout: it disconnects the learned predictor and hands control to a verified backup ($e_t = 0$) until the budget refills. Formally, omitting any lower clamp, keeping a tight upper cap $\amax > 0$, and enforcing $\alpha_t \le 0 \Rightarrow e_t = 0$ makes $b_t = \alpha_t / \gaci$ algebraically identical to a Cruz~\cite{cruz1991,leboudec2001} discrete token bucket. That exact match yields a deterministic all-suffix weakly-hard $(m,k)$ breach cap~\cite{bernat2001,seidel2026} across every window length at once, proving infinite-horizon barrier safety under arbitrary distribution shift with zero probabilistic assumptions.
+
+Moving from a textbook uniform model to real physical and networked plants exposes four harder engineering challenges. First, verified backup controllers usually recharge safety margin far more slowly than nominal active control ($0 \le \gbak < \gact < 1$). Second, running at zero drift ($p = \atgt$) wastes active uptime on frequent lockouts ($26.39\%$ locked at $B=1, \atgt=0.05$). Third, whenever a one-step physical backup already works, Simplex and Backup-CBF shields~\cite{sha2001,gurriet2020} track the target more cheaply than fixed-margin ACI. Fourth, real sensors and communication links deliver miss labels with variable delay, jitter, and batched acknowledgments (ACKs). We solve all four problems inside one modular, kernel-verified \textsc{Lean 4}~\cite{moura2021} library built on \texttt{mathlib4} (the \textsc{Lean 4} port of \texttt{mathlib}~\cite{mathlib2020}; Fig.~\ref{fig:arch}).
+
+\noindent\textbf{Contributions.}
+Our principal contributions are:
+\begin{itemize}
+  \item \textbf{Token-Bucket Core and IEEE-754 Rounding (Section~\ref{sec:core}):} We prove the exact Cruz token-bucket isomorphism (Theorem~\ref{thm:tb}) and all-suffix weakly-hard breach envelopes (Theorem~\ref{thm:suffix}). We also establish lockout dwell bounds, total lockout caps, the exact right-limit Pareto jump with an \emph{iff} anti-chatter law (Theorem~\ref{thm:dwell}), and pre-/post-clamp IEEE-754 rounding bridges including the \textsc{Lean 4}-discovered guard $d_a < \amax$ (Theorem~\ref{thm:rounding}).
+  \item \textbf{Uniform, Two-Rate, and Zero-Drift ISSf-CBF Safety (Section~\ref{sec:cbf}):} We prove subtraction-free uniform safety (Theorem~\ref{thm:issf}), Sturmian realizability and sharpness with all-horizon non-necessity and $T=6$ non-unit failure witnesses (Theorem~\ref{thm:sturmian}), and causal failure counterexamples (Theorem~\ref{thm:cex}). For slower backups, we prove nonlinear concave two-rate Abel summation beating static $1/\gact$ with exact $d_h/\gbak$ rounding amplification (Theorem~\ref{thm:tworate}), a $\gbak = 0$ safety--liveness dichotomy (Theorem~\ref{thm:zerodrift}), and a reserve-floor safe latch (Proposition~\ref{prop:8cv1}).
+  \item \textbf{Foster--Lyapunov Uptime and Delayed 3-Mode Safety (Section~\ref{sec:uptime}):} We establish pathwise and stationary token conservation (Theorem~\ref{thm:cons}), Foster--Lyapunov exponential lockout bounds with a dependence-free Bonferroni multi-CBF bridge (Theorem~\ref{thm:fl}), and constructive Kullback--Leibler (KL) and Cram\'er--Lundberg root existence (Theorem~\ref{thm:cl}). We then prove workspace feasibility separation (Theorem~\ref{thm:ws}) and flushed-pipeline delayed 3-mode $\{\texttt{simplex}, \texttt{staging}, \texttt{aci}\}$ composite safety with $0.0\%$ Simplex overhead on feasible regimes (Theorem~\ref{thm:comp}).
+  \item \textbf{ACK-Tracked Variable-Delay Credit-Escrow (Section~\ref{sec:delay}):} We derive first-principles raw delayed feedback (Theorem~\ref{thm:rawdelay}) and mechanize Kung's~\cite{kung1994} ACK-tracked Credit-Escrow (Theorem~\ref{thm:escrow}). The model handles bounded variable lag ($0 \le \mathrm{lag}(t) \le \tau_d$), same-tick ACKs, out-of-order arrivals, and batched ACKs ($\mathrm{ack}_t > 1$) while preserving delay-free dwell $D_{\mathrm{esc}} = D_0$ and a sharp bandwidth--delay product (BDP) throughput dichotomy.
+  \item \textbf{Modular \textsc{Lean 4} Engineering and Validation (Section~\ref{sec:mech}):} A 7-module \textsc{Lean 4} \texttt{v4.30.0} library (4,719 domain lines of code, LOC) with 51 primary audited declarations within 73 source theorems and lemmas (plus 22 definitions and 1 inductive type). It ships with an 11-item defect ledger, a pure standard-library $O(1)$ reference shield, 12 numerical diagnostics, 9 dual-query Satisfiability Modulo Theories (SMT) audits in Z3~\cite{demoura2008}, regression tests, and an acyclic parity verifier.
+\end{itemize}
+
+\noindent\textbf{How to Read This Paper.}
+Each technical section opens with plain-language intuition before giving full formal statements and proof sketches. Control engineers who want practical design formulas and runtime trade-offs can focus on Sections~\ref{sec:model}--\ref{sec:delay} and the benchmark protocol in Section~\ref{sec:mech}. Formal-methods reviewers interested in proof structure, axiom auditing, and defect findings can inspect Table~\ref{tab:declmap}, Table~\ref{tab:bugaudit}, and Section~\ref{sec:mech} directly.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig0_architecture_dag.pdf}
+\caption{Modular \textsc{Lean 4} \texttt{v4.30.0} import directed acyclic graph (DAG) and theorem flow across all 7 domain modules (4,719 domain LOC) and the module-provenance reverse-exhaustive auditor \texttt{AxiomCheck.lean} (166 LOC; 51 primary audited declarations within 73 source-authored theorems/lemmas, plus 22 definitions and 1 inductive type; all 268 elaborated \texttt{.thmInfo} and 47 \texttt{.defnInfo} kernel constants strictly within standard Lean axioms).}\label{fig:arch}
+\end{figure}
+
+%% ============================================================================
+\section{System Model, Notation, Trusted Computing Base, and Related Work}\label{sec:model}
+%% ============================================================================
+
+\subsection{Canonical Notation and Conformal-to-CBF Bridge}
+
+To prevent symbol overloading across control, conformal prediction, queueing, and flow-control subfields, Table~\ref{tab:notation} fixes canonical disambiguated notation used throughout the paper.
+
+\begin{table}[t]
+\caption{Canonical notation reference. Visually adjacent quantities from conformal inference, two-rate CBFs, queueing, and ACK flow control are explicitly disambiguated.}\label{tab:notation}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.96}
+\footnotesize
+\begin{tabular}{@{}L{0.19\textwidth}L{0.33\textwidth}L{0.42\textwidth}@{}}
+\toprule
+Symbol & Meaning & Scope and Disambiguation \\
+\midrule
+$\alpha_t,\; \alpha_{\mathrm{conf},t}$ & Nominal ACI threshold state & Top-clamped at $\amax > 0$; lockout iff $\alpha_t \le 0$. \\
+$\eobs_t,\; \mathrm{act}_t$ & Escrow balance / dispatch indicator & $\eobs_t := \alpha_{\mathrm{conf},t} - \gaci \nflt_t$; $\mathrm{act}_t := \mathbf{1}[\eobs_t > 0]$ (distinct from $e_t, e^{\mathrm{obs}}_t$). \\
+$e_t,\; e^{\mathrm{true}}_t,\; e^{\mathrm{obs}}_t$ & Binary / batched breach counts & $e_t, e^{\mathrm{true}}_t \in \{0,1\}$; batched $e^{\mathrm{obs}}_t \in \N$ obeys $e^{\mathrm{obs}}_t \le \mathrm{ack}_t$. \\
+$b_t,\; \mathrm{step}(b,e)$ & Normalized token bucket & $b_t := \alpha_t/\gaci$; $\mathrm{step}(b,e) := \mathrm{tokenBucketStep}(B, r, b, e)$. \\
+$r,\; B,\; \beta$ & Refill rate, capacity, burst param. & $r = \atgt \in (0,1)$, $B = \amax/\gaci > 0$, $\beta = B + 1 - \atgt$. \\
+$\kappa,\; q$ & Two-rate contraction factors & $\kappa := (1-\gact)/(1-\gbak) \in (0,1)$ (distinct from $r$); $q := 1-\gbak$. \\
+$M \in \N$ & Piecewise-linear knee cutoff & Tight knee $M = \lfloor \beta / (1 - \atgt) \rfloor$ (distinct from $\Mpr$). \\
+$\Mpr(\theta)$ & Bernoulli MGF at tilt $\theta > 0$ & Moment-generating function $\Mpr(\theta) := (1-p)e^{-\theta r} + p e^{\theta(1-r)}$. \\
+$p,\; p_{\mathrm{fn}}(t,b)$ & Active miscoverage probability & Drift headroom $p < r = \atgt$ (distinct from $\nflt_t$). \\
+$\nflt_t,\; \Nflt_t$ & In-flight actions / breaches & Kung-1994 ACK counters $\Nflt_t \le \nflt_t \le \tau_d$ (Sec.~\ref{sec:delay}). \\
+$D_0,\; D_{\mathrm{raw}},\; D_{\mathrm{esc}}$ & Worst-case lockout dwell bounds & Zero-delay $D_0$, raw delay $D_{\mathrm{raw}}$, Credit-Escrow $D_{\mathrm{esc}} := D_0$. \\
+$N_{\mathrm{lock}}(T),\; L_{\mathrm{cap}}$ & Lockout count / cap overflow & $N_{\mathrm{lock}}(T) := \sum_{t<T} \mathbf{1}[b_t \le 0]$; $L_{\mathrm{cap}} := \E[\mathrm{capLoss}]$. \\
+\botrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Conformal Quantile-to-CBF Bridge.}
+Consider a discrete-time safety filter monitoring a scalar control barrier function trajectory $h : \N \to \R$ with safe set $\{h \ge 0\}$. On each active tick ($\alpha_t > 0$, or $\eobs_t > 0$ under delay), an online conformal predictor emits a prediction set calibrated at nominal miscoverage level $\alpha_t$ with quantile radius $\hat{q}(\alpha_t)$, and the active CBF-QP enforces the nominal barrier constraint against all disturbances inside that prediction set. If the realized disturbance lies within the conformal set ($e_t = 0$), the barrier recharges at least at the verified rate; if it falls outside ($e_t = 1$), physical boundedness of the discrepancy limits single-tick barrier shock to at most $\Bmax \ge 0$. Whenever $\alpha_t \le 0$ ($\eobs_t \le 0$), the filter enters fail-closed lockout, disconnects the unverified predictor/policy, and invokes a verified fallback controller with zero conformal breach ($e_t = 0$).
+
+\subsection{Standing Discrete-Time Model and Definitions}
+
+\begin{definition}[Self-Bounding Fail-Closed ACI and Cruz Token Bucket]\label{def:sbaci}
+Given upper cap $\amax > 0$, step size $\gaci > 0$, and target miscoverage rate $\atgt \in (0,1)$, the \emph{Self-Bounding ACI} update is
+\begin{equation}\label{eq:sbaci}
+  \mathrm{sbAciStep}(\amax, \gaci, \atgt, \alpha, e) := \min\!\big(\amax,\; \alpha + \gaci (\atgt - e)\big),
+\end{equation}
+coupled to the fail-closed lockout rule $\alpha_t \le 0 \Rightarrow e_t = 0$. Given capacity $B > 0$ and refill rate $r \in (0,1)$, the \emph{Cruz discrete token-bucket} update is
+\begin{equation}\label{eq:tb}
+  \mathrm{step}(b, e) := \mathrm{tokenBucketStep}(B, r, b, e) := \min(B,\; b + r - e).
+\end{equation}
+\end{definition}
+
+\begin{definition}[All-Suffix Weakly-Hard Breach Envelope]\label{def:suffix}
+For $\atgt \in (0,1)$ and burst parameter $\beta \ge 0$, define the integer all-suffix envelope $c_k := \mathrm{suffixCap}(\atgt, \beta, k)$ by $c_0 := 0$ and, for $k \ge 1$,
+\begin{equation}\label{eq:suffixcap}
+  c_k := \min\!\big(k,\; \lceil k \atgt + \beta \rceil - 1\big),
+\end{equation}
+and the right-hand limit envelope $c_k^+ := \mathrm{suffixCapRight}(\atgt, \beta, k)$ by $c_0^+ := 0$ and $c_k^+ := \min(k, \lfloor k \atgt + \beta \rfloor)$ for $k \ge 1$. In Bernat et al.'s weakly-hard notation~\cite{bernat2001}, constraining every $k$-tick window to at most $c_k$ misses corresponds to the simultaneous miss-cap hierarchy $\overline{\binom{c_k}{k}}$ (equivalently, meeting the conformal bound at least $k - c_k$ times in every $k$ ticks).
+\end{definition}
+
+\noindent\textbf{Standing Barrier Dynamics.}
+In the uniform-rate setting (Section~\ref{sec:cbf}), every tick obeys the Margin-Shifted ISSf-CBF recurrence with target margin $\mbuf > 0$ and contraction rate $\gamma \in (0,1)$:
+\begin{equation}\label{eq:uniform_cbf}
+  h_{t+1} \ge (1 - \gamma) h_t + \gamma \mbuf - \Bmax e_t.
+\end{equation}
+In the asymmetric two-rate setting ($0 < \gbak < \gact < 1$), active breach ticks contract at $\gact$ while non-breach (covered active or verified backup) ticks recharge at least at $\gbak$:
+\begin{equation}\label{eq:tworate_cbf}
+  h_{t+1} \ge
+  \begin{cases}
+    (1 - \gact) h_t + \gact \mbuf - \Bmax, & e_t = 1,\\
+    (1 - \gbak) h_t + \gbak \mbuf, & e_t = 0.
+  \end{cases}
+\end{equation}
+For any binary sequence $e : \N \to \{0,1\}$, $S_k(e) := \sum_{j=0}^{k-1} e_j$ denotes its $k$-step partial sum.
+
+\subsection{Expanded Trusted Computing Base and Physical Boundaries}
+
+Because machine-checked proofs certify logical implication from explicit hypotheses rather than physical plant fidelity, Table~\ref{tab:tcb} enumerates our exact Trusted Computing Base (TCB) alongside physical, statistical, runtime-software, and multi-constraint deployment boundaries outside the \textsc{Lean 4} kernel. Throughout the paper, references to Checks~1--12 cite the deterministic numerical cross-checks implemented in \texttt{diagnostics/run\_diagnostics.py} (summarized in Section~\ref{sec:mech} and Table~\ref{tab:declmap}).
+
+\begin{table}[!p]
+\caption{Expanded Trusted Computing Base (TCB) and physical deployment boundaries. Every mathematical theorem is kernel-checked inside \textsc{Lean 4} \texttt{v4.30.0}; the kernel, runtime filter, and physical/statistical hypotheses remain explicit TCB and deployment obligations.}\label{tab:tcb}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{0.96}
+\footnotesize
+\begin{tabular}{@{}L{0.21\textwidth}L{0.17\textwidth}L{0.56\textwidth}@{}}
+\toprule
+Layer / Boundary & Kernel-Checked? & Exact Scope, Sensitivity, and Deployment Guard \\
+\midrule
+\textsc{Lean 4} \texttt{v4.30.0} kernel, axioms \& \texttt{AxiomCheck} & Trusted Root (TCB) & C++ kernel, standard axioms $\{\text{propext}, \text{Classical.choice}, \text{Quot.sound}\}$, and \texttt{CommandElabM} metaprogram \texttt{AxiomCheck.lean} (166 LOC) are trusted roots. Audits all 51/51 primary declarations (73 source theorems/lemmas, 22 defs, 1 inductive; 268 elaborated \texttt{.thmInfo} and 47 \texttt{.defnInfo} kernel constants) under \texttt{-DwarningAsError=true} with 0 \texttt{sorry} and 0 custom/opaque axioms. \\
+\addlinespace[2pt]
+Discrete algebra, envelopes \& witnesses & Yes (7 modules) & Exact over $\R, \Z, \N$ (4,719 domain LOC); independently cross-checked by 12 pure standard-library diagnostics, 9 dual-query Z3 \texttt{5.1.0} audits~\cite{demoura2008}, and acyclic \texttt{check\_paper\_parity.py}. \\
+\addlinespace[2pt]
+Runtime shield (\texttt{reference\_shield.py}) & No (Runtime TCB) & Deployable $O(1)$ exact-\texttt{Fraction} Python filter outside the \textsc{Lean 4} kernel; verified via built-in self-tests, Check~12 parity, and pure standard-library regressions (normal and \texttt{-O}) rather than verified code extraction. \\
+\addlinespace[2pt]
+Mode-coupled fallback ($\gbak \in (0, \gact]$, $e_t=0$ on lockout) & Modeled hypothesis & Lockout disconnects the unverified predictor to a verified fallback achieving recharge $\ge \gbak$. Fails under exogenous gusts exceeding actuator authority (Theorem~\ref{thm:ws}(3)) or unlatched $\gbak=0$ (Theorem~\ref{thm:zerodrift}). \\
+\addlinespace[2pt]
+Bounded variable delay ($0 \le \mathrm{lag}(t) \le \tau_d$) & Modeled hypothesis & Theorem~\ref{thm:escrow} supports $\mathrm{lag}=0$, jitter, out-of-order, and batched ACKs ($\mathrm{ack}_t > 1$) whenever every action settles within $\tau_d$ ticks ($\nflt_t \le \sum_{j=\max(0, t-\tau_d)}^{t-1}\mathrm{act}_j$) and $\tau_d\gaci \le \amax$. Theorem~\ref{thm:comp}(2) composes this with 3-mode switching under flushed entry ($\nflt = 0$ on \texttt{aci} entry). \\
+\addlinespace[2pt]
+Finite-sample PAC calibration (Theorem~\ref{thm:fl}) & Modeled hypothesis & Theorem~\ref{thm:fl} is mechanized at zero delay ($\tau_d=0$; delayed $\tau_d > 0$ uptime is empirical). Part~(2) handles bucket-Markov $p_{\mathrm{fn}}(t,b) \le p < \atgt$; Part~(3) assumes a finite stationary distribution with constant $p < \atgt$ (history-dependent plants require conditioning on past history). For calibration size $n$~\cite{vovk2013}, reserve Probably Approximately Correct (PAC) margin $\amax + \varepsilon_{\mathrm{cal}}(n,\delta) < \atgt$ via Massart's tight Dvoretzky--Kiefer--Wolfowitz (DKW) constant~\cite{massart1990} ($\varepsilon_{\mathrm{cal}}(1000, 0.05) = 0.0429 > 0.03$). Under arbitrary shift, deterministic Theorems~\ref{thm:tb}--\ref{thm:zerodrift}, \ref{thm:cons}(1), \ref{thm:ws}--\ref{thm:escrow}, and Proposition~\ref{prop:8cv1} hold unconditionally. \\
+\addlinespace[2pt]
+Multi-CBF coupling ($m$ simultaneous barriers) & Modeled hypothesis + bridge (Thm.~\ref{thm:fl}(4)) & Takes Boole's union bound $0 \le p_{\mathrm{union}} \le \sum_{i=1}^m p_i \le p < r$ as an external probabilistic hypothesis and bridges it into finite-horizon Eq.~\eqref{eq:fl_fin} via \leanid{thm9d\_multi\_cbf\_bonferroni\_bridge} without barrier independence. Deployment requires a common verified fallback satisfying $\gbak^{(i)} > 0$ across all $m$ barriers and per-barrier calibration $\varepsilon_{\mathrm{cal}}(n,\delta/m)$. Stationary Check~12 ($m=4, p_i=0.02, B=3$) shows $p_{\mathrm{union}} \le 0.08$ cuts uptime $99.77\% \to 61.85\%$, restored by $p_i \le p/m = 0.005$. \\
+\addlinespace[2pt]
+Plant error $(\Bmax, \gbak)$, rounding \& ZOH chord & Kernel bridge + boundary & Identify conservative upper $\Bmax$ and lower $\gbak$ ($+24\%$ $\Bmax$ error requires $4.204 > \mbuf = 4.2$; Check~12). Two-rate barrier rounding amplifies by $d_h/\gbak$ (Theorem~\ref{thm:tworate}(3), $4\times$ vs.\ $d_h/\gact$ at $\gact=0.20, \gbak=0.05$). Discrete $h(t_k)\ge 0$ needs an inter-sample zero-order-hold (ZOH) chord reserve margin $\hfl > 0$, supported directly in Proposition~\ref{prop:8cv1} and lifted to Theorems~\ref{thm:issf}, \ref{thm:tworate}, and~\ref{thm:comp} via the affine shift $\tilde{h}_t = h_t - \hfl$, $\tilde{m}_{\mathrm{buf}} = \mbuf - \hfl$ (tightening Theorem~\ref{thm:ws}'s gap by $\hfl$). \\
+\botrule
+\end{tabular}
+\end{table}
+
+\subsection{Related Work}
+
+\noindent\textbf{Interactive Theorem Proving for Control.}
+Deductive cyber-physical system (CPS) verification has been pioneered in \textsc{KeYmaera X}~\cite{platzer2018}, verified compilation (\textsc{VeriPhy})~\cite{bohrer2018}, and Isabelle/HOL ODE reachability~\cite{immler2015}, alongside recent algebraic developments in \textsc{Lean 4}~\cite{moura2021} and \texttt{mathlib4} (the \textsc{Lean 4} port of \texttt{mathlib}~\cite{mathlib2020}) cross-checked with Z3~\cite{demoura2008}. We complement continuous-time reachability tools by mechanizing an entire discrete-time conformal-to-CBF safety and liveness stack directly in \textsc{Lean 4}'s kernel.
+
+\noindent\textbf{Conformal Prediction and Online Risk Control.}
+Gibbs and Cand\`es~\cite{gibbs2021} introduced ACI under distribution shift, proving finite-window coverage bounds using vacuous full-space sets whenever $\alpha_t < 0$. They later extended the framework to online regret and dynamic shift regimes with the $\alpha_t \le 0$ infinite-quantile convention~\cite{gibbs2024}. Subsequent work added time-series aggregation~\cite{zaffran2022}, strongly adaptive online learning~\cite{bhatnagar2023}, and Conformal Risk Control (CRC)~\cite{angelopoulos2024}, while Lindemann et al.~\cite{lindemann2023} and Dixit et al.~\cite{dixit2023} brought conformal sets into safe motion planning.
+
+Recent 2025--2026 studies expand conformal safety filtering along complementary statistical directions. Huriot et al.~\cite{huriot2026} pair learned Hamilton--Jacobi filters with ACI switching thresholds (\textsc{ACoFi}), explicitly targeting an asymptotic soft safety guarantee. Wu et al.~\cite{wu2026} introduce Cost-Aware ACI to address the severity-blindness of binary miss indicators via dual frequency-and-cost statistical bounds. Kim, Kee, and Panagou~\cite{kim2025} (\textsc{OA-CBF}) adapt class-$\mathcal{K}$ CBF decay gains online using ensemble conformal and CVaR gating. Finally, Jahanshahi and Chen~\cite{jahanshahi2026} extend Control Barrier--Value Functions to partially observable plants with finite-horizon probabilistic conformal bounds.
+
+We view these concurrent statistical methods as directly complementary rather than competing. Rather than offering soft probabilistic filtering or learned gain scheduling, Self-Bounding ACI targets plants that have a verified fallback and need hard, deterministic infinite-horizon ISSf-CBF safety under arbitrary shift. Under well-calibrated regimes, it also preserves exponential stationary uptime, using Vovk's training-conditional validity~\cite{vovk2013} and Massart's tight Dvoretzky--Kiefer--Wolfowitz (DKW) constant~\cite{massart1990} for Probably Approximately Correct (PAC) finite-sample calibration margins.
+
+\noindent\textbf{CBFs, Simplex, Weakly-Hard Systems, and Flow Control.}
+CBFs~\cite{ames2019}, discrete-time CBFs~\cite{agrawal2017}, ISSf-CBFs~\cite{kolathaya2019}, Backup-CBFs~\cite{gurriet2020}, and Simplex~\cite{sha2001} protect complex controllers with verified fallbacks while guarding against switched chattering~\cite{branicky1998}. Weakly-hard $(m,k)$ constraints~\cite{bernat2001} were recently linked to graph-based barrier functions by Seidel, Anand, and Allg\"ower~\cite{seidel2026}; our all-suffix cap generates an infinite $(m,k)$ hierarchy automatically via Cruz's token-bucket calculus~\cite{cruz1991,leboudec2001}, combining Hajek's exponential drift~\cite{hajek1982} with Kung's credit-based flow control~\cite{kung1994}.
+
+%% ============================================================================
+\section{Token-Bucket Core, Liveness, and IEEE-754 Rounding}\label{sec:core}
+%% ============================================================================
+
+This section establishes the token-bucket core, lockout liveness, and IEEE-754 finite-precision rounding theorems mechanized in \texttt{TokenBucket.lean} (721 LOC). In plain words, we prove four core facts. First, the ACI threshold never drops below a sharp floor (Theorem~\ref{thm:tb}). Second, every contiguous time window obeys a strict miss cap (Theorem~\ref{thm:suffix}). Third, lockouts always end in bounded time without deadlocking (Theorem~\ref{thm:dwell}), and small floating-point rounding errors can be absorbed cleanly without breaking safety (Theorem~\ref{thm:rounding}). All hypotheses match the explicit \textsc{Lean 4} theorem signatures verbatim.
+
+\begin{theorem}[Self-Bounding Invariant and Cruz Isomorphism -- \texttt{thm1\_*}]\label{thm:tb}
+Let $\gaci > 0$, $\atgt > 0$, and let $\alpha, e : \N \to \R$ satisfy $\alpha_{t+1} = \mathrm{sbAciStep}(\amax, \gaci, \atgt, \alpha_t, e_t)$ for all $t \in \N$.
+\begin{enumerate}
+  \item \emph{(Sharp Lower Invariant -- \leanid{thm1\_self\_bounding\_lower\_invariant}.)} If $-\gaci(1-\atgt) < \alpha_0 \le \amax$, $e_t \le 1$ for all $t$, and $\alpha_t \le 0 \Rightarrow e_t = 0$, then for every $t \in \N$,
+  \begin{equation}\label{eq:thm1_inv}
+    -\gaci(1 - \atgt) < \alpha_t \le \amax.
+  \end{equation}
+  \item \emph{(Token-Bucket Isomorphism -- \leanid{thm1\_token\_bucket\_isomorphism}.)} Defining $b_t := \alpha_t / \gaci$, we have $b_t > 0 \Leftrightarrow \alpha_t > 0$ and $b_{t+1} = \mathrm{step}(b_t, e_t)$ with $B = \amax/\gaci$ and $r = \atgt$ for all $t \in \N$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Part~(1) proceeds by induction on $t$: if $\alpha_t \le 0$, lockout forces $e_t = 0$ so $\alpha_t + \gaci\atgt > \alpha_t > -\gaci(1-\atgt)$; if $\alpha_t > 0$, then $e_t \le 1$ gives $\alpha_t + \gaci(\atgt - e_t) > -\gaci(1-\atgt)$. In both cases the upper $\min$ preserves $\alpha_{t+1} \le \amax$, and $-\gaci(1-\atgt) < \alpha_0 \le \amax$ ensures the $\amax$ branch stays strictly above the floor. Part~(2) divides \eqref{eq:sbaci} by $\gaci > 0$ using $\min(u,v)/\gaci = \min(u/\gaci, v/\gaci)$.
+\end{proof}
+
+\begin{theorem}[All-Suffix Weakly-Hard Breach Envelope -- \texttt{thm2\_*}]\label{thm:suffix}
+Under the hypotheses of Theorem~\ref{thm:tb}(1) with $e : \N \to \N$ satisfying $e_t \le 1$, set $\beta := \amax / \gaci + 1 - \atgt$. Then for every start index $s \in \N$ and window length $k \in \N$ (\leanid{thm2\_all\_suffix\_breach\_envelope}),
+\begin{equation}\label{eq:thm2_suf}
+  \sum_{j=0}^{k-1} e_{s+j} \;\le\; \mathrm{suffixCap}(\atgt, \beta, k)
+\end{equation}
+(Definition~\ref{def:suffix}, where $c_0 = 0$ and $c_k = \min(k, \lceil k\atgt + \beta \rceil - 1)$ for $k \ge 1$).
+Moreover (\leanid{thm2\_delayed\_feedback\_envelope}), for any abstract delayed observation stream $e^{\mathrm{obs}}$ obeying $-\gaci(1+\tau_d)(1-\atgt) < \alpha_t \le \amax$, $\alpha_{t+1} \le \alpha_t + \gaci(\atgt - e^{\mathrm{obs}}_t)$, and $\sum_{j<k} e^{\mathrm{true}}_{s+j} \le \sum_{j<k} e^{\mathrm{obs}}_{s+j} + \tau_d$, the true breaches obey \eqref{eq:thm2_suf} with $\beta_{\mathrm{delay}} = \amax/\gaci + (1+\tau_d)(1-\atgt) + \tau_d$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Both parts instantiate a shared telescoping helper (\leanid{suffixCap\_of\_telescoping\_bounds}): summing $\alpha_{t+1} \le \alpha_t + \gaci(\atgt - e_t)$ over $j \in \{0,\dots,k-1\}$ yields $\alpha_{s+k} - \alpha_s \le \gaci (k\atgt - \sum_{j<k} e_{s+j})$. Combining $\alpha_s \le \amax$ with the strict lower bound yields $\sum_{j<k} e_{s+j} < k\atgt + \beta$, and integrality ($z < x \Rightarrow z \le \lceil x \rceil - 1$ for $z \in \Z$) gives \eqref{eq:thm2_suf}. (Theorem~\ref{thm:rawdelay} in Section~\ref{sec:delay} later derives the delayed bounds from first principles and tightens $\beta_{\mathrm{delay}}$ by $\tau_d(1-\atgt)$.)
+\end{proof}
+
+\begin{theorem}[Lockout Dwell, Total Lockout Cap, and Right-Limit Pareto Jump -- \texttt{thm5\_*}]\label{thm:dwell}
+Let $\amax > 0$, $\gaci > 0$, and $\atgt \in (0,1)$, and let $D \in \N$ satisfy $1 - \atgt \le D \atgt$ (e.g., $D = \lceil (1-\atgt)/\atgt \rceil$). Assume \eqref{eq:sbaci} and $\alpha_t \le 0 \Rightarrow e_t = 0$.
+\begin{enumerate}
+  \item \emph{(Zero-Deadlock Dwell -- \leanid{thm5\_liveness\_dwell\_bound}.)} From any $s \in \N$ with $\alpha_s > -\gaci(1-\atgt)$, there exists $k \le D$ such that $\alpha_{s+k} > 0$.
+  \item \emph{(Total Lockout Cap -- \leanid{thm5\_total\_lockout\_cap}.)} If $\alpha_0 \in (0, \amax]$ and $e : \N \to \{0,1\}$, then for all $T \in \N$,
+  \begin{equation}\label{eq:lockcap}
+    N_{\mathrm{lock}}(T) := \sum_{t=0}^{T-1} \mathbf{1}[\alpha_t \le 0] \;\le\; D \sum_{t=0}^{T-1} e_t.
+  \end{equation}
+  \item \emph{(Anti-Chatter Window, Exact Jump, and Equivalence -- \leanid{thm5\_anti\_chatter\_and\_right\_limit\_pareto}.)} For any $k_{\mathrm{tol}} \ge 1$, set $\beta_{\mathrm{crit}} := (k_{\mathrm{tol}}+1)(1-\atgt)$ and $\beta := \amax/\gaci + 1 - \atgt$. We have the unconditional equivalence
+  \[
+    \amax - k_{\mathrm{tol}}\gaci(1-\atgt) > 0 \;\Longleftrightarrow\; \gaci < \frac{\amax}{k_{\mathrm{tol}}(1-\atgt)},
+  \]
+  and the exact right-limit unit jump at $k = k_{\mathrm{tol}} + 1$:
+  \[
+    \mathrm{suffixCapRight}(\atgt, \beta_{\mathrm{crit}}, k_{\mathrm{tol}}+1) = k_{\mathrm{tol}} + 1 \;>\; k_{\mathrm{tol}} = \mathrm{suffixCap}(\atgt, \beta_{\mathrm{crit}}, k_{\mathrm{tol}}+1).
+  \]
+  Whenever this strict ceiling holds, $\beta > \beta_{\mathrm{crit}}$ and $\mathrm{suffixCapRight}(\atgt, \beta_{\mathrm{crit}}, k) \le \mathrm{suffixCap}(\atgt, \beta, k)$ for all $k \in \N$.
+\end{enumerate}
+\end{theorem}
+
+\begin{remark}[The $+7.57\%$ Right-Limit Pareto Jump]\label{rem:pareto}
+Because $\mathrm{suffixCap}$ is left-continuous in $\beta$, tuning $\beta$ strictly past $\beta_{\mathrm{crit}} = (k_{\mathrm{tol}}+1)(1-\atgt)$ to survive $k_{\mathrm{tol}}$ consecutive breaches from $\amax$ flips $c_{k_{\mathrm{tol}}+1}$ upward from $k_{\mathrm{tol}}$ to $k_{\mathrm{tol}}+1$ (Theorem~\ref{thm:dwell}(3)). On adaptive cruise control parameters ($\gamma=0.15, \atgt=0.05, T=200$), this threshold jump immediately raises the exact Abel envelope $\Phi_T$ by $+7.57\%$ ($1.7516 \to 1.8843$; Fig.~\ref{fig:fig1}(b)).
+\end{remark}
+
+Finite-precision implementations incur rounding noise $\eta_t$ on every update. Theorem~\ref{thm:rounding} separates pre-clamp from post-clamp rounding and isolates uniform barrier rounding without double-counting into $\Bmax$.
+
+\begin{theorem}[Pre-Clamp, Post-Clamp, and Barrier IEEE-754 Rounding Bridges -- \texttt{thm7\_*}]\label{thm:rounding}
+Let $\amax > 0$, $\gaci > 0$, $\atgt \in (0,1)$, and $d_a \ge 0$ satisfy the two-sided guard $d_a < \gaci \min(\atgt, 1-\atgt)$, and set $\alpha_{\mathrm{eff}} := \atgt + d_a / \gaci \in (0,1)$. Assume $|\eta_t| \le d_a$, $e_t \in \{0,1\}$, and $\alpha_t \le 0 \Rightarrow e_t = 0$.
+\begin{enumerate}
+  \item \emph{(Pre-Clamp Bridge -- \leanid{thm7\_preclamp\_rounding\_bridge}.)} Under $\alpha_{t+1} = \min(\amax, \alpha_t + \gaci(\atgt - e_t) + \eta_t)$ with $-\gaci(1-\atgt)-d_a < \alpha_0 \le \amax$, we have $-\gaci(1-\atgt)-d_a < \alpha_t \le \amax$ for all $t$ and
+  \[
+    \sum_{j=0}^{k-1} e_{s+j} \;\le\; \mathrm{suffixCap}\!\big(\alpha_{\mathrm{eff}},\; \amax/\gaci + 1 - \alpha_{\mathrm{eff}},\; k\big) \qquad (\forall s,k \in \N).
+  \]
+  \item \emph{(Post-Clamp Bridge and Perturbed Dwell -- \leanid{thm7\_postclamp\_and\_perturbed\_dwell}.)} Under $\alpha_{t+1} = \min(\amax, \alpha_t + \gaci(\atgt - e_t)) + \eta_t$ with the additional necessary top-cap guard $d_a < \amax$, $-\gaci(1-\atgt)-d_a < \alpha_0 \le \amax + d_a$, and $D_{\mathrm{pert}} \in \N$ obeying $\gaci(1-\atgt) + d_a \le D_{\mathrm{pert}}(\gaci\atgt - d_a)$:
+  \begin{enumerate}
+    \item $-\gaci(1-\atgt)-d_a < \alpha_t \le \amax + d_a$ for all $t \in \N$;
+    \item $\sum_{j=0}^{k-1} e_{s+j} \le \mathrm{suffixCap}(\alpha_{\mathrm{eff}},\, \amax/\gaci + 1 - \atgt,\, k)$ for all $s,k \in \N$ (the $+d_a$ top-cap overshoot cancels $-d_a/\gaci$ in $\beta$);
+    \item $\forall s \in \N,\; \exists k \le D_{\mathrm{pert}},\; \alpha_{s+k} > 0$.
+  \end{enumerate}
+  \item \emph{(Uniform Barrier Rounding -- \leanid{thm7\_barrier\_rounding\_no\_double\_count}.)} If $h_{t+1} \ge (1-\gamma)h_t + \gamma\mbuf - \Bmax e_t - d_h$ with $\gamma > 0$ and $d_h < \gamma \mbuf$, then $m_{\mathrm{eff}} := \mbuf - d_h/\gamma > 0$ satisfies \eqref{eq:uniform_cbf} verbatim without inflating $\Bmax$.
+\end{enumerate}
+\end{theorem}
+
+\noindent Notice the key practical difference between Parts~(1) and~(2). Pre-clamp rounding cancels the final breach tick's noise $\eta_{s+m}$ exactly, saving $d_a/\gaci$ in $\beta$. Post-clamp rounding allows a tiny overshoot above the top cap ($\alpha_s \le \amax + d_a$) and requires the \textsc{Lean 4}-discovered guard $d_a < \amax$ so negative noise cannot trap the cap at or below zero. Under heavy rounding noise ($\atgt = 0.10, d_a = 0.9 \gaci \atgt$), post-clamp perturbation can stretch worst-case lockout dwell from $9$ to $99$ ticks (Check~6). Two-rate barrier rounding ($d_h / \gbak$) is proven next in Theorem~\ref{thm:tworate}(3).
+
+%% ============================================================================
+\section{Uniform and Two-Rate ISSf-CBF Safety}\label{sec:cbf}
+%% ============================================================================
+
+We now connect the token-bucket breach cap to infinite-horizon ISSf-CBF safety. We first treat uniform backups (\texttt{LinearIssfCbf.lean}, 917 LOC) and then handle slower or zero-drift backups (\texttt{TwoRateIssfCbf.lean}, 895 LOC). In plain words, the key mathematical tool is \emph{Abel summation} (a discrete version of integration by parts): it turns any sequence of worst-case spaced misses (a \emph{Sturmian schedule}) into an exact upper bound on how far the safety barrier $h_t$ can ever dip.
+
+\subsection{Uniform Recharge, Sturmian Sharpness, and Failure Counterexamples}
+
+For any $\gamma \in (0,1)$, $\atgt \in (0,1)$, $\beta \ge 0$, and integer cutoff $M \ge 0$, define the finite-horizon Abel envelope and closed-form infinite-horizon ceiling:
+\begin{align}
+  \Phi_T(\gamma, \atgt, \beta) &:= (1-\gamma)^T c_T + \gamma \sum_{k=0}^{T-1} (1-\gamma)^k c_{k+1}, \label{eq:phifin}\\
+  \Phic(\gamma, \atgt, \beta, M) &:= \frac{1-(1-\gamma)^M}{\gamma} - M(1-\gamma)^M \nonumber\\
+  &\quad + (1-\gamma)^M\!\Bigl(\atgt\!\Bigl(M + \frac{1}{\gamma}\Bigr) + \beta\Bigr). \label{eq:phiclosed}
+\end{align}
+
+\begin{theorem}[Infinite-Horizon Uniform ISSf-CBF Safety -- \texttt{thm3\_*}, \leanid{issf\_cbf\_safety\_of\_suffixCap}]\label{thm:issf}
+Let $\gamma \in (0,1)$, $\atgt > 0$, $\beta \ge 0$, $\Bmax \ge 0$, and $M \in \N$ satisfy $M(1-\atgt) \le \beta$. If $e : \N \to \{0,1\}$ obeys the all-suffix cap \eqref{eq:thm2_suf}, $h : \N \to \R$ satisfies \eqref{eq:uniform_cbf}, and both $h_0 \ge \Bmax \Phic(\gamma, \atgt, \beta, M)$ and $\mbuf \ge \Bmax \Phic(\gamma, \atgt, \beta, M)$, then $h_T \ge 0$ for all $T \in \N$. In particular, coupling \eqref{eq:uniform_cbf} with Self-Bounding ACI ($\beta = \amax/\gaci + 1 - \atgt$, $h_0 \ge \mbuf$) guarantees $h_T \ge 0$ for all $T \in \N$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Unrolling \eqref{eq:uniform_cbf} gives $h_T \ge \mbuf + (1-\gamma)^T(h_0 - \mbuf) - \Bmax \sum_{j=0}^{T-1}(1-\gamma)^j e_{T-1-j}$ (\leanid{issf\_cbf\_unrolled\_gronwall}). Applying the subtraction-free geometric Abel identity (\leanid{abel\_summation\_geom}) to $e^{\mathrm{rev}}_j = e_{T-1-j}$ replaces every reversed prefix sum $S_k(e^{\mathrm{rev}}) = \sum_{j=0}^{k-1} e_{T-k+j}$ by $c_k \le g_M(k) := \mathbf{1}[k \le M]\,k + \mathbf{1}[k > M](k\atgt + \beta)$, whose finite Abel sum is bounded uniformly for all $T \in \N$ by $\Phic(\gamma,\atgt,\beta,M)$ via an explicit nonnegative algebraic residual (\leanid{pwMajorant\_abel\_le\_phiInfClosed}). Self-Bounding ACI safety (\leanid{thm3\_infinite\_horizon\_issf\_cbf\_safety}) then follows in six lines from Theorem~\ref{thm:suffix}.
+\end{proof}
+
+\begin{theorem}[Sturmian Realizability, Sharpness, and Non-Unit Boundary -- \texttt{thm4\_*}]\label{thm:sturmian}
+Let $\amax > 0$, $\gaci > 0$, $\atgt \in (0,1)$, $\gamma \in \R$, $T \in \N$, and $\beta = \amax/\gaci + 1 - \atgt$. Define the reversed discrete Sturmian schedule $e^*_t := c_{T-t} - c_{T-t-1}$ for $t < T$ (and $0$ otherwise), and let $\alpha_0 = \amax$, $\alpha_{t+1} = \mathrm{sbAciStep}(\amax, \gaci, \atgt, \alpha_t, e^*_t)$.
+\begin{enumerate}
+  \item \emph{(Sufficiency and Exact Sharpness -- \leanid{thm4\_sturmian\_forward\_realizability\_and\_sharpness}.)} Whenever $\gaci \atgt \le \amax$: (a)~$e^*_t \in \{0,1\}$ for all $t < T$; (b)~$e^*_t = 1 \Rightarrow \alpha_t > 0$ for all $t < T$ (exact forward causal realizability); and (c)~$\sum_{j=0}^{T-1} (1-\gamma)^j e^*_{T-1-j} = \Phi_T(\gamma, \atgt, \beta)$ identically.
+  \item \emph{(All-Horizon Non-Necessity Witness -- \leanid{thm4\_unit\_fraction\_not\_necessary\_witness}.)} At unit fraction $\atgt = 1/20, \gaci = 1, \amax = 1/100 < \gaci\atgt$, the reversed Sturmian schedule satisfies $e^*_t = 1 \Rightarrow \alpha_t > 0$ for \emph{every} horizon $T \in \N$ and every $t < T$, proving $\gaci\atgt \le \amax$ is sufficient but not necessary across all horizons.
+  \item \emph{(Non-Unit Failure Witness -- \leanid{thm4\_non\_unit\_fraction\_fails\_sturmian\_witness}.)} Conversely, at non-unit fraction $\atgt = 2/5, \gaci = 1, \amax = 1/10 < \gaci\atgt$, the trivial $T=1$ horizon passes ($c_1 = 1$), yet at horizon $T = 6$, $e^*_2 = 1$ occurs while $\alpha_2 = -1/10 \le 0$, violating causal lockout admissibility.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+For Part~(1), define the Sturmian potential $L_k := \gaci(c_k - k\atgt - (1-\atgt))$ for all $k \in \N$ (so $L_0 = -\gaci(1-\atgt)$). By definition of $c_k$, $L_k < \amax$ for all $k \in \N$, yielding the strict inductive invariant $L_{T-t} < \alpha_t$ for all $t \le T$. Under $\gaci\atgt \le \amax$, we have $\beta \ge 1$, which implies $c_m \ge m\atgt$ for all $m \in \N$; whenever $e^*_t = 1$ ($t < T$), $c_{T-t} = c_{T-t-1} + 1$ gives $L_{T-t} = \gaci(c_{T-t-1} - (T-t-1)\atgt) \ge 0$, and combining $0 \le L_{T-t} < \alpha_t$ yields strict admissibility $\alpha_t > 0$. Telescoping $S_k(e^{*,\mathrm{rev}}) = c_k$ gives exact Abel equality. For Part~(2), $\beta = 96/100$ reduces $c_k = \lfloor (k-1)/20 \rfloor + 1$ for $k \ge 1$, giving periodic 20-tick spacing where $\alpha_t \ge 1/100 - (((T-t+19) \bmod 20)/20)$ returns strictly positive ($1/100$) on every firing tick for all $T \in \N$. Part~(3) evaluates $c_1,\dots,c_6$ directly to exhibit $\alpha_2 = -1/10 \le 0$ at $e^*_2 = 1$.
+\end{proof}
+
+\begin{theorem}[Causal Failure Counterexamples -- \texttt{thm6\_*}]\label{thm:cex}
+\leavevmode
+\begin{enumerate}
+  \item \emph{(Bottom-Clamped ACI -- \leanid{thm6\_clamped\_aci\_breaks\_horizon\_safety}, via \leanid{persistent\_shock\_breaks\_horizon\_safety}.)} For any $\amin > 0$ with $\amin \le \amax$, $\gamma > 0$, $\gamma \mbuf < \Bmax$, initial $\alpha_0 \ge \amin$, bottom-clamped ACI $\alpha_{t+1} = \min(\amax, \max(\amin, \alpha_t + \gaci(\atgt - e_t)))$, adversary $e_t = \mathbf{1}[\alpha_t > 0]$, and $h_{t+1} = (1-\gamma)h_t + \gamma\mbuf - \Bmax e_t$, we have $\alpha_t \ge \amin > 0$ and $e_t = 1$ for all $t \in \N$, and there exists $T \in \N$ with $h_T < 0$ (Fig.~\ref{fig:fig1}(a)).
+  \item \emph{(Zero-Drift Backup -- \leanid{thm6\_zero\_drift\_backup\_breaks\_safety}.)} On certified uniform parameters ($\gamma = 1/5, \atgt = 1/20, \amax = \gaci = 1/25, \Bmax = 1, \mbuf = 2$ satisfying Theorem~\ref{thm:issf}'s hypothesis $\Phic(\gamma, \atgt, \beta, 2) \le \mbuf = 2$), the mode-coupled 22-tick \texttt{sbAciStep} trajectory executing two active shocks ($t=0,1$), 19 zero-drift locked ticks ($t=2,\dots,20$, where $\alpha_t \le 0$ and $h_{t+1} = h_t$), and one post-lockout active shock ($t=21$, where $\alpha_{21} = 1/500 > 0$) yields $h_2 = h_{21} = 1/5 > 0$ yet breaches safety at $h_{22} = -11/25 = -0.44 < 0$.
+\end{enumerate}
+\end{theorem}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig1_token_bucket_sturmian.pdf}
+\caption{\textbf{(a)} Under persistent adversarial shocks ($\gamma=0.20, \atgt=0.05, B=1, \mbuf=2.0, \Bmax=1.0$), Self-Bounding ACI preserves $h_t \ge 0$ indefinitely via periodic token-bucket lockouts (Theorems~\ref{thm:tb}, \ref{thm:suffix}, and~\ref{thm:issf}), whereas bottom-clamped ACI ($\amin = 0.005 > 0$) never locks out and breaches $h_3 < 0$ at tick $t=3$ (Theorem~\ref{thm:cex}(1)). \textbf{(b)} Exact Sturmian finite-horizon envelope $\Phi_T$ (Theorem~\ref{thm:sturmian}) vs.\ closed-form upper bound $\Phic$ on adaptive cruise control parameters ($\gamma=0.15, \atgt=0.05, T=200$, $\beta \ge 0.97$ with $B > 0$), highlighting the $+7.57\%$ right-limit discontinuity at $\beta_{\mathrm{crit}} = 1.90$ (Theorem~\ref{thm:dwell}(3)).}\label{fig:fig1}
+\end{figure}
+
+\subsection{Asymmetric Two-Rate Recharge, Rounding, and the Zero-Drift Dichotomy}
+
+In practice, a verified classical backup often recharges barrier margin much more slowly than nominal active control ($0 < \gbak < \gact < 1$). Naively applying single-rate Theorem~\ref{thm:issf} with $\gamma = \gbak$ causes the required margin to blow up as $O(\atgt/\gbak)$ ($11.945$ at $\gbak=0.005$, exceeding static $1/\gact = 5.0$). We eliminate this blowup by exploiting the fact that every breach tick ($e_t = 1$) must be active and therefore contracts the nonnegative barrier deficit $d_t^+ := \max(0, \mbuf - h_t)$ by an additional factor $\kappa := (1-\gact)/(1-\gbak) \in (0,1)$.
+
+\begin{definition}[Nonlinear Two-Rate Envelope]\label{def:tworate}
+For $0 < \gbak < \gact < 1$, let $\kappa := (1-\gact)/(1-\gbak) \in (0,1)$, $q := 1 - \gbak$, and define the concave geometric transform $F_\kappa(s) := (1 - \kappa^s)/(1 - \kappa)$. For horizon $T \in \N$, the finite-horizon two-rate envelope is $\PhitwoT(\gact,\gbak,\atgt,\beta) := q^T F_\kappa(c_T) + \gbak \sum_{k=0}^{T-1} q^k F_\kappa(c_{k+1})$. The closed-form infinite-horizon ceiling at knee $M \in \N$ is
+\begin{align}
+  \Phitwo(\gact, \gbak, \atgt, \beta, M)
+  &:= \frac{1}{1-\kappa}\!\Biggl[1 - \gbak\!\Biggl(\frac{\kappa\bigl(1-(1-\gact)^M\bigr)}{\gact} \nonumber\\
+  &\qquad\qquad + \frac{q^M \kappa^{(M+1)\atgt + \beta}}{1 - q \kappa^{\atgt}}\Biggr)\Biggr]. \label{eq:phitworate}
+\end{align}
+\end{definition}
+
+\begin{theorem}[Two-Rate Safety, Static Dominance, and Two-Rate Barrier Rounding -- \texttt{thm8a\_*}, \texttt{thm8d\_*}]\label{thm:tworate}
+Let $0 < \gbak < \gact < 1$, $\atgt \in (0,1)$, $\beta \ge 0$, $\Bmax \ge 0$, and $M \in \N$.
+\begin{enumerate}
+  \item \emph{(Safety under Relaxed Initialization -- \leanid{thm8a\_two\_rate\_infinite\_horizon\_safety}.)} If $M(1-\atgt) \le \beta$, $e : \N \to \{0,1\}$ obeys \eqref{eq:thm2_suf}, $h$ obeys \eqref{eq:tworate_cbf}, $h_0 \ge \Bmax \Phitwo(\gact, \gbak, \atgt, \beta, M)$, and $\mbuf \ge \Bmax \Phitwo(\gact, \gbak, \atgt, \beta, M)$, then $h_T \ge 0$ for all $T \in \N$.
+  \item \emph{(Strict Beat Over Static $1/\gact$ -- \leanid{thm8a\_two\_rate\_strictly\_tighter\_than\_static}.)} Whenever $M$ satisfies the tight upper knee condition $\beta < (M+1)(1-\atgt)$, we have strictly
+  \begin{equation}\label{eq:strict_beat}
+    \Phitwo(\gact, \gbak, \atgt, \beta, M) \;<\; \frac{1}{\gact}.
+  \end{equation}
+  \item \emph{(Two-Rate Barrier Rounding Amplification -- \leanid{thm8d\_two\_rate\_barrier\_rounding}.)} If per-tick numerical barrier rounding error $d_h \ge 0$ satisfies $d_h < \gbak \mbuf$ and perturbs \eqref{eq:tworate_cbf} by $-d_h$ on both branches, then $m_{\mathrm{eff}} := \mbuf - d_h / \gbak > 0$ restores the exact unperturbed two-rate recurrence \eqref{eq:tworate_cbf} on both active breach ticks (since $\gact d_h / \gbak \ge d_h$) and non-breach backup ticks without double-counting into $\Bmax$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Using $d_t^+ = \max(0, \mbuf - h_t) \ge 0$ avoids sign reversals when $h_t > \mbuf$. Unrolling \eqref{eq:tworate_cbf} yields $d_T^+ \le q^T \kappa^{S_T(e^{\mathrm{rev}})} d_0^+ + \Bmax \sum_{j=0}^{T-1} q^j \kappa^{S_j(e^{\mathrm{rev}})} e^{\mathrm{rev}}_j$ (\leanid{two\_rate\_deficit\_unroll}). Because $e^{\mathrm{rev}}_j \in \{0,1\}$, the telescoping step identity $F_\kappa(S_{j+1}) - F_\kappa(S_j) = \kappa^{S_j} e^{\mathrm{rev}}_j$ enables a subtraction-free nonlinear Abel summation (\leanid{nonlinear\_abel\_two\_rate}). Monotonicity of $F_\kappa$ bounds every $S_k$ by $c_k \le g_M(k)$, and a purely algebraic geometric tail proof yields $\PhitwoT \le \Phitwo$. For Part~(2), factoring $\frac{1}{\gact} - \Phitwo$ gives
+\[
+  \frac{1}{\gact} - \Phitwo = \frac{\gbak q^M}{1-\kappa}\!\left[\frac{\kappa^{(M+1)\atgt+\beta}}{1 - q\kappa^{\atgt}} - \frac{\kappa^{M+1}}{\gact}\right];
+\]
+since $0 < 1 - q\kappa^{\atgt} < 1 - q\kappa = \gact$, the tight-knee condition $\beta < (M+1)(1-\atgt)$ (equivalently $(M+1)\atgt + \beta < M + 1$, hence $\kappa^{(M+1)\atgt+\beta} > \kappa^{M+1}$) is sufficient to guarantee strict positivity. For Part~(3), $\gbak(d_h/\gbak) = d_h$ cancels backup rounding exactly, while $\gact > \gbak$ yields $\gact(d_h/\gbak) \ge d_h$ on active ticks; Z3 Audit~7 confirms that the smaller shift $\mbuf - d_h/\gact$ fails on backup ticks.
+\end{proof}
+
+Figure~\ref{fig:fig2} shows that across a $40\times$ backup slowdown ($\gbak = 0.005$ vs.\ $\gact = 0.20$), $\Phitwo = 4.054$ stays strictly below static $1/\gact = 5.0$, whereas naive single-rate reduction explodes to $11.945$. Unlike uniform Theorem~\ref{thm:sturmian}, $\PhitwoT$ conservatively assigns $\gbak$ to covered active ticks and is therefore a tight upper bound ($1.02\times$--$1.26\times$ above greedy adversaries) rather than universally sharp. Without the tight knee $\beta < (M+1)(1-\atgt)$, choosing $M = 0$ at $\beta = 10, \gbak = 0.19$ gives $\Phitwo = 9.696 > 5.0$, confirming that tight knee selection is essential.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/fig2_two_rate_frontier.pdf}
+\caption{Nonlinear two-rate Abel frontier across backup recharge slowdown $\gbak \in [0.005, 0.15]$ ($\gact = 0.20, B=1, \atgt = 0.05$). While naive single-rate reduction at $\gbak$ blows up to $11.945$, $\Phitwo$ remains strictly below static $1/\gact = 5.0$ throughout ($4.054$ at $40\times$ slowdown, Theorem~\ref{thm:tworate}).}\label{fig:fig2}
+\end{figure}
+
+\begin{theorem}[Zero-Drift Impossibility Dichotomy -- \texttt{thm8b\_*}]\label{thm:zerodrift}
+Let $\gact \in (0,1)$, $\Bmax \ge 0$, and $\gbak = 0$.
+\begin{enumerate}
+  \item \emph{(Unconditional Safety--Liveness Impossibility -- \leanid{thm8b\_zero\_drift\_impossibility\_dichotomy}.)} If $\gact \mbuf < \Bmax$, then for \emph{any} mode schedule $\mathrm{active} : \N \to \mathrm{Bool}$ with unbounded active count ($\forall N,\; \exists T,\; \sum_{t<T} \mathbf{1}[\mathrm{active}(t)] \ge N$) facing active shocks $h_{t+1} \le (1-\gact)h_t + \gact\mbuf - \Bmax$ and zero-drift locked ticks $h_{t+1} \le h_t$, there exists $T \in \N$ with $h_T < 0$. Pure Self-Bounding ACI has unbounded active ticks by Theorem~\ref{thm:dwell}(1), hence unconditionally fails at $\gbak = 0$ (\leanid{thm8b\_pure\_aci\_fails\_zero\_drift}).
+  \item \emph{(Exact Finite-Horizon Mission Cap -- \leanid{thm8b\_zero\_drift\_finite\_horizon\_cap}.)} Over any fixed horizon $T \in \N$, suppose $e : \N \to \{0,1\}$ obeys $\sum_{j<T} e_j \le c_T$, $h_0 \ge \mbuf$, $h_{t+1} \ge (1-\gact)h_t + \gact\mbuf - \Bmax$ whenever $e_t = 1$, and $h_{t+1} \ge h_t$ whenever $e_t = 0$. If $\mbuf \ge \Bmax (1 - (1-\gact)^{c_T}) / \gact$, then $h_{t'} \ge 0$ for all $t' \le T$.
+\end{enumerate}
+\end{theorem}
+
+Theorem~\ref{thm:zerodrift} shows that if a backup has zero recovery drift ($\gbak = 0$), you cannot keep both infinite safety and infinite full-authority liveness forever. Any infinite-horizon escape must either latch into a safe state or dial back input-coupled shock authority ($\rho_t \Bmax$). Proposition~\ref{prop:8cv1} unifies both escapes using an explicit safety reserve floor $\hfl \ge 0$, which also guards against plant modeling error and inter-sample zero-order-hold (ZOH---continuous-time motion between discrete controller ticks) droop.
+
+\begin{proposition}[Reserve-Floor Closed-Loop Latch and Damped Recovery -- \texttt{prop8c\_*}]\label{prop:8cv1}
+Let $\gact \in (0,1)$, $\Bmax > 0$, $\hfl \ge 0$, $\Bmax + \hfl < \mbuf$, $\gact(\mbuf - \hfl) < \Bmax$, and let $K_{\mathrm{rec}} \in \N$ satisfy $(1-\gact)^{K_{\mathrm{rec}}}(\mbuf - \hfl) \le (\mbuf - \Bmax - \hfl)/(1-\gact)$. Define the full-authority latch threshold and minimum positive authority floor
+\[
+  \hgate(\hfl) := \frac{\Bmax + \hfl - \gact\mbuf}{1-\gact}, \qquad
+  \rho_{\min}(\hfl) := \frac{\gact(\mbuf - \hfl)}{\Bmax}.
+\]
+Then (\leanid{prop8c\_zero\_drift\_reserve\_floor\_closed\_loop}):
+\begin{enumerate}
+  \item \emph{(Well-Posed Gate and Positive Authority Floor.)} $0 \le \hfl < \hgate(\hfl) < \mbuf$ and $0 < \rho_{\min}(\hfl) < 1$; moreover, on the authority ramp $\rho_{\mathrm{cap}}(h) := ((1-\gact)h + \gact\mbuf - \hfl)/\Bmax$, $\rho_{\min}(\hfl) \le \min(1, \rho_{\mathrm{cap}}(h))$ for all $h \ge \hfl$ and $1 \le \rho_{\mathrm{cap}}(h)$ for all $h \ge \hgate(\hfl)$.
+  \item \emph{(Closed-Loop Infinite-Horizon Invariance.)} For any trajectory $h : \N \to \R$ and authority schedule $\rho : \N \to \R$ with $h_0 \ge \hfl$ where every tick $t$ satisfies at least one of: (a)~covered active $h_{t+1} \ge (1-\gact)h_t + \gact\mbuf$, (b)~neutral zero-drift backup $h_{t+1} \ge h_t$, or (c)~damped input-coupled shock $h_{t+1} \ge (1-\gact)h_t + \gact\mbuf - \rho_t\Bmax$ with $0 \le \rho_t \le \min(1, \rho_{\mathrm{cap}}(h_t))$, we have $h_T \ge \hfl$ for all $T \in \N$.
+  \item \emph{(Finite Recovery to Full Authority.)} Any $K_{\mathrm{rec}}$ consecutive covered active ticks from any $h_0 \ge \hfl$ restore $h_{K_{\mathrm{rec}}} \ge \hgate(\hfl)$.
+\end{enumerate}
+Setting $\hfl = 0$ recovers \leanid{prop8c\_zero\_drift\_safe\_latch\_and\_damped\_recovery} directly ($\hgate = 0.75, \rho_{\min} = 0.40, K_{\mathrm{rec}} = 3$ at $\gact=0.2, \mbuf=2, \Bmax=1$; at $\hfl = 0.25$, $\hgate = 1.0625, \rho_{\min} = 0.35, K_{\mathrm{rec}} = 3$).
+\end{proposition}
+
+%% ============================================================================
+\section{Stationary Uptime, Multi-CBF Union, and 3-Mode Composite Safety}\label{sec:uptime}
+%% ============================================================================
+
+Under adversarial shift, Sections~\ref{sec:core}--\ref{sec:cbf} guarantee hard deterministic safety. During normal calibrated operation, however, running at zero drift ($p = r = \atgt$) causes slow $O(1/B)$ lockout decay ($26.39\%$ locked at $B=1, r=0.05$). In plain words, when errors arrive as fast as tokens refill, the bucket keeps bumping its top cap, wasting tokens and spending too much time locked out. We solve this uptime problem and multi-barrier coupling in \texttt{FosterLyapunov.lean} (582 LOC), using Foster--Lyapunov drift (a queueing method showing lockout odds shrink exponentially with bucket size) and Boole's Bonferroni union bound (adding per-barrier miss rates without assuming independence). We then eliminate Simplex overhead and certify delayed switching in \texttt{CompositeAutomaton.lean} (498 LOC).
+
+\subsection{Token Conservation, Foster--Lyapunov Drift, and Bonferroni Union}
+
+Define per-tick top-cap overflow $\mathrm{capLoss}(B, r, b, e) := \max(0, b + r - e - B)$, the Hajek~\cite{hajek1982} exponential Lyapunov potential $V_\theta(b) := e^{\theta(B - b)}$, and the Bernoulli moment-generating function (MGF) $\Mpr(\theta) := (1-p)e^{-\theta r} + p e^{\theta(1-r)}$.
+
+\begin{theorem}[Pathwise and Stationary Token Conservation -- \texttt{thm9a\_*}]\label{thm:cons}
+\leavevmode
+\begin{enumerate}
+  \item \emph{(Pathwise Identity -- \leanid{thm9a\_pathwise\_token\_conservation}.)} For any $B, r \in \R$ and any sequence $b_{t+1} = \mathrm{step}(b_t, e_t)$, every $T \in \N$ satisfies
+  \begin{equation}\label{eq:cons}
+    \sum_{t=0}^{T-1} e_t + \sum_{t=0}^{T-1} \mathrm{capLoss}(B, r, b_t, e_t) \;=\; T r - (b_T - b_0).
+  \end{equation}
+  \item \emph{(Stationary Conservation -- \leanid{thm9a\_stationary\_uptime\_conservation}.)} On any finite state set $S$ with nonnegative stationary weights $w_i \ge 0$ ($\sum_{i \in S} w_i = 1$) and constant active miss rate $p \in (0, 1]$, active uptime $U_{\mathrm{act}} = \sum_{i \in S: \mathrm{state}_i > 0} w_i$ and expected overflow $L_{\mathrm{cap}}$ satisfy $p U_{\mathrm{act}} + L_{\mathrm{cap}} = r$, hence $U_{\mathrm{act}} \le r/p$.
+\end{enumerate}
+\end{theorem}
+
+Theorem~\ref{thm:cons} explains zero-drift lockout exactly: when $p = r$, any top-cap overflow $L_{\mathrm{cap}} > 0$ directly subtracts $L_{\mathrm{cap}}/r$ from active uptime. Separating the nominal conformal cap from the bucket refill rate ($p < r$, e.g., setting $\amax = 0.02 < \atgt = 0.05$ with finite-sample PAC margin per Table~\ref{tab:tcb}) restores positive drift and drives lockout down exponentially in $B$.
+
+\begin{theorem}[Foster--Lyapunov Lockout Bounds and Multi-CBF Bonferroni Bridge -- \texttt{thm9b\_*}, \texttt{thm9d\_*}]\label{thm:fl}
+Let $0 < p < r < 1$, $r \le B$, and $\theta > 0$ satisfy $\Mpr(\theta) \le 1$. Set
+\[
+  C_{\mathrm{act}} := p\big(e^{\theta(1-r)} - 1\big), \qquad C_{\mathrm{lock}} := e^{\theta B}\big(1 - e^{-\theta r}\big).
+\]
+\begin{enumerate}
+  \item \emph{(One-Step Drift -- \leanid{thm9b\_one\_step\_foster\_lyapunov\_drift}.)} $C_{\mathrm{act}} \le (1-p)(1-e^{-\theta r})$; for every active state $b \in (0, B]$ and state-dependent miss probability $p_t \in [0, p]$, $(1-p_t)V_\theta(\mathrm{step}(b,0)) + p_t V_\theta(\mathrm{step}(b,1)) \le V_\theta(b) + C_{\mathrm{act}}$; and for every locked state $b \le 0$, $V_\theta(\mathrm{step}(b,0)) \le V_\theta(b) - C_{\mathrm{lock}}$.
+  \item \emph{(Finite-Horizon Bucket-Markov Bound -- \leanid{thm9b\_finite\_horizon\_expected\_lockout\_bound}.)} For any time- and bucket-dependent policy $p_{\mathrm{fn}} : \N \times \R \to [0, p]$, any $T \ge 1$, and any $b_0 \le B$, the exact finite-tree expected lockout fraction obeys
+  \begin{equation}\label{eq:fl_fin}
+    \frac{\E[N_{\mathrm{lock}}(T) \mid b_0]}{T} \;\le\; \frac{C_{\mathrm{act}}}{C_{\mathrm{lock}} + C_{\mathrm{act}}} + \frac{V_\theta(b_0) - 1}{T (C_{\mathrm{lock}} + C_{\mathrm{act}})}.
+  \end{equation}
+  At full-bucket initialization $b_0 = B$, $V_\theta(B) - 1 = 0$, eliminating the transient identically.
+  \item \emph{(Stationary Exponential Bound -- \leanid{thm9b\_stationary\_exponential\_lockout\_bound}.)} For any finite stationary distribution $(S, w, \mathrm{state})$ with $\mathrm{state}_i \le B$ and constant active miss rate $p$, the stationary lockout mass $\pi_{\mathrm{lock}} = \sum_{i \in S: \mathrm{state}_i \le 0} w_i$ satisfies
+  \begin{equation}\label{eq:fl_stat}
+    \pi_{\mathrm{lock}} \;\le\; \frac{C_{\mathrm{act}}}{C_{\mathrm{lock}} + C_{\mathrm{act}}} \;\le\; \frac{1-p}{e^{\theta B} + (1-p)}.
+  \end{equation}
+  \item \emph{(Dependence-Free Multi-CBF Bonferroni Bridge -- \leanid{thm9d\_multi\_cbf\_bonferroni\_bridge}.)} For any finite index set $I$ of possibly correlated barriers with per-barrier miss bounds $\{p_i(t,b)\}_{i \in I}$ satisfying $\sum_{i \in I} p_i(t,b) \le p < r$, any union miss rate satisfying Boole's inequality $0 \le p_{\mathrm{union}}(t,b) \le \sum_{i \in I} p_i(t,b)$ feeds directly into \eqref{eq:fl_fin} with zero independence assumptions (covering equal-split $p_i \le p/|I|$ as a special case).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+For Part~(1), when $b \in (0, B]$ and $b + r \le B$, $\Mpr(\theta) \le 1$ gives exact contraction $\E[V_\theta(\mathrm{step}(b,e))] \le V_\theta(b)$; when $b + r > B$, top-cap clamping leaves $V_\theta(\mathrm{step}(b,0)) = 1$ and $V_\theta(\mathrm{step}(b,1)) = e^{\theta(1-r)} V_\theta(b)$. Because $\Mpr(\theta) \le 1$ implies $p_t e^{\theta(1-r)} \le p e^{\theta(1-r)} < 1$ and $b \le B$ gives $V_\theta(b) \ge 1$, the drift satisfies $(1-p_t) + p_t e^{\theta(1-r)} V_\theta(b) - V_\theta(b) = (1-p_t) - (1 - p_t e^{\theta(1-r)}) V_\theta(b) \le p_t(e^{\theta(1-r)} - 1) \le C_{\mathrm{act}}$. On locked states $b \le 0$, $b + r \le r \le B$ prevents clamping and yields $V_\theta(b+r) = e^{-\theta r} V_\theta(b) \le V_\theta(b) - C_{\mathrm{lock}}$ since $V_\theta(b) \ge e^{\theta B}$. Part~(2) proves the coupled supermartingale invariant $\E[V_\theta(b_T)] + (C_{\mathrm{lock}} + C_{\mathrm{act}})\E[N_{\mathrm{lock}}(T)] \le V_\theta(b_0) + T C_{\mathrm{act}}$ by plain induction on the binary branching tree $T \in \N$, dropping $\E[V_\theta(b_T)] \ge 1$. Part~(3) sums Part~(1) against the stationary weights $w_i$ and applies $C_{\mathrm{act}} \le (1-p)(1-e^{-\theta r})$. Part~(4) bounds $p_{\mathrm{union}} \le \sum_{i \in I} p_i \le p$ pointwise and delegates directly to Part~(2).
+\end{proof}
+
+\begin{theorem}[Constructive KL Exponent and Cram\'er--Lundberg Root -- \leanid{thm9c\_constructive\_exponent\_and\_lundberg\_root}]\label{thm:cl}
+For every $0 < p < r < 1$, the closed-form KL tilt $\theta_{\min} := \log\!\big(\frac{r(1-p)}{p(1-r)}\big) > 0$ satisfies $\Mpr(\theta_{\min}) < 1$, and there exists a sharp Cram\'er--Lundberg root $\theta^* > \theta_{\min}$ satisfying $\Mpr(\theta^*) = 1$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Direct substitution simplifies $\Mpr(\theta_{\min}) = ((1-p)/(1-r))^{1-r}(p/r)^r = \exp(-D_{\mathrm{KL}}(r \| p)) < 1$ via strict concavity of $\log$ ($p \ne r$). At the upper endpoint $\theta_{\mathrm{hi}} := \log(1/p)/(1-r) > \theta_{\min}$, $p e^{\theta_{\mathrm{hi}}(1-r)} = 1$, hence $\Mpr(\theta_{\mathrm{hi}}) = (1-p)e^{-\theta_{\mathrm{hi}}r} + 1 > 1$. Continuity of $\Mpr$ on $[\theta_{\min}, \theta_{\mathrm{hi}}]$ invokes \texttt{intermediate\_value\_Icc} to produce $\theta^* \in (\theta_{\min}, \theta_{\mathrm{hi}})$ with $\Mpr(\theta^*) = 1$.
+\end{proof}
+
+As shown in Fig.~\ref{fig:fig3}(a) (Check~9), at $p = 0.02$ and $r = 0.05$, the sharp Cram\'er--Lundberg bound tightens $\theta_{\min}$ by $5.7\times$--$25.7\times$ across $B \in \{3,5\}$. At $B=3$, the certified bound drops to $0.619\%$ against an exact Markov lockout of $0.233\%$ ($99.77\%$ uptime, a $113\times$ lockout cut over zero-drift $B=1$). At $B=5$, the certified bound reaches $0.0214\%$ against exact $0.0080\%$ ($99.992\%$ uptime).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig3_uptime_and_composite.pdf}
+\caption{\textbf{(a)} Semilog stationary lockout decay at $p = 0.02, r = 0.05$: Cram\'er--Lundberg $\theta^*$ (Theorem~\ref{thm:cl}) tightens $\theta_{\min}$ by up to $25.7\times$ and tracks exact Markov lockout ($0.233\%$ at $B=3$, $0.008\%$ at $B=5$). \textbf{(b)} Mode-coupled workspace separation ($\gact=0.20, \gbak=0.05, \atgt=0.05, B=3, \Bmax=1.0$, $\hho = 3.39 < \mbuf = 4.2 < \hmax = 4.5 < \Bmax/\gact = 5.0$, Theorem~\ref{thm:ws}) and a safe 160-tick trajectory of the 3-mode $\{\texttt{simplex}, \texttt{staging}, \texttt{aci}\}$ filter driven by \texttt{SelfBoundingShield} (seed \texttt{1001}; Theorem~\ref{thm:comp}).}\label{fig:fig3}
+\end{figure}
+
+\subsection{Workspace Separation and Flushed Delayed 3-Mode Composite Safety}
+
+When a globally feasible 1-step physical backup exists, Backup-CBF/Simplex~\cite{sha2001,gurriet2020} incurs zero lockouts and lower tracking cost than fixed-$\mbuf$ ACI (Check~7: $160.02$ vs.\ $245.38$, a $+53.34\%$ ACI overhead across $19$ exact-rational locked ticks). Conversely, on bounded workspaces where $\hmax < \Bmax / \gact$, static worst-case robustification collapses to empty.
+
+\begin{theorem}[Workspace Feasibility Separation and Gust Boundary -- \texttt{thm10a\_*}]\label{thm:ws}
+Let $0 < \gbak < \gact < 1$, $\atgt \in (0,1)$, $\beta \ge 0$, $\Bmax > 0$, $M(1-\atgt) \le \beta$, and suppose the workspace ceiling $\hmax$ satisfies $\Bmax \Phitwo(\gact, \gbak, \atgt, \beta, M) < \hmax < \Bmax / \gact$. Then:
+\begin{enumerate}
+  \item The static worst-case safe set $\{h_0 \le \hmax : h_0 \ge \Bmax / \gact\}$ is empty, and every non-locking controller with $\mbuf \le \hmax$ facing persistent shocks breaches $h_T < 0$ in finite time (\leanid{thm10a\_workspace\_feasibility\_separation}).
+  \item There exists $\mbuf \in (\Bmax \Phitwo, \hmax]$ such that every binary breach schedule obeying \eqref{eq:thm2_suf} (in particular, Self-Bounding ACI with $\beta = \amax/\gaci + 1 - \atgt$) certifies $h_T \ge 0$ for all $T \in \N$ from every $h_0 \in [\Bmax \Phitwo, \hmax]$.
+  \item \emph{(Exogenous Gust Remark -- \leanid{thm10a\_open\_loop\_uncontrollable\_gust\_remark}.)} On a 1D double integrator with step $\Delta t > 0$ and actuator bound $u_t \ge -u_{\max}$, any persistent exogenous acceleration $w_{\mathrm{gust}} > u_{\max}$ crosses any wall $x_{\mathrm{wall}}$ in finite time regardless of software lockout.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Finite Staging and Flushed-Pipeline Delayed 3-Mode Composite Safety -- \texttt{thm10b\_*}, \texttt{thm10c\_*}]\label{thm:comp}
+Let $\mathrm{CompositeMode} := \{\texttt{simplex}, \texttt{staging}, \texttt{aci}\}$, $\amax, \gaci > 0$, $\atgt \in (0,1)$, $0 < \gbak < \gact < 1$, $\Bmax \ge 0$, and $\hho := \Bmax \Phitwo(\gact, \gbak, \atgt, \beta, M)$ with $\beta = \amax/\gaci + 1 - \atgt$, $M(1-\atgt) \le \beta$, and $\hho \le \mbuf$.
+\begin{enumerate}
+  \item \emph{(Finite Staging -- \leanid{thm10b\_staging\_finite\_termination}.)} Whenever $(1-\gbak)^{K_{\mathrm{stage}}} \mbuf \le \mbuf - \hho$ and $h_0 \ge 0$, running backup recharge $h_{t+1} \ge (1-\gbak)h_t + \gbak\mbuf$ reaches $h_{K_{\mathrm{stage}}} \ge \hho$ in at most $K_{\mathrm{stage}}$ ticks (requiring strict slack $\hho < \mbuf$ to avoid asymptotic deadlock).
+  \item \emph{(Flushed-Pipeline Delayed Arbitrary-Switching Safety -- \leanid{thm10c\_flushed\_delayed\_composite\_safety}.)} Let $\tau_d \in \N$ obey $\tau_d \gaci \le \amax$. Suppose $h_0 \ge 0$, mode \texttt{simplex} preserves $h_t \ge 0 \Rightarrow h_{t+1} \ge 0$, mode \texttt{staging} recharges at $\gbak$, mode \texttt{aci} executes Kung-1994 ACK-tracked variable-delay Credit-Escrow \eqref{eq:ack_step}--\eqref{eq:escrow_gate} with two-rate CBF dynamics \eqref{eq:tworate_cbf}, and every entry into \texttt{aci} (at $t=0$ or on any switch $t \to t+1$) enforces the \emph{Flushed Entry Guard} $h \ge \hho \land \alpha_{\mathrm{conf}} \in (-\gaci(1-\atgt), \amax] \land \nflt = 0$. Then $h_t \ge 0$ for all $t \in \N$ under arbitrary repeated mode transitions, variable lag $0 \le \mathrm{lag}(t) \le \tau_d$, out-of-order arrivals, and batched ACKs ($\mathrm{ack}_t > 1$).
+  \item \emph{(Zero-Delay Specialization -- \leanid{thm10b\_three\_mode\_composite\_safety}.)} Setting $\tau_d = 0$ ($\nflt_t = \Nflt_t = 0$, $\mathrm{ack}_t = \mathrm{act}_t$, $e^{\mathrm{obs}}_t = e_t$) recovers zero-delay 3-mode arbitrary-switching safety directly as a special case of Part~(2).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Part~(1) applies the shared geometric recharge unrolling lemma (\leanid{geom\_recharge\_unroll}) $h_k \ge \mbuf - (1-\gbak)^k(\mbuf - h_0)$ to $h_0 \ge 0$. For Part~(2), induction on $t = k + 1$ handles \texttt{simplex} and \texttt{staging} in one step; when $\mathrm{mode}(k) = \texttt{aci}$, backward induction locates the start $t_0 \le k$ of the contiguous \texttt{aci} epoch where the Flushed Entry Guard holds ($\nflt_{t_0} = 0$). We shift that epoch onto $[0, \mathrm{len})$ ($\mathrm{len} = k - t_0 + 1$) and flush remaining in-flight counts cleanly on tick $i = \mathrm{len} - 1$ ($\mathrm{ack}' = \nflt_k + \mathrm{act}_k$, $e^{\mathrm{obs}\prime} = \Nflt_k + e^{\mathrm{true}}_k$, which preserves $e^{\mathrm{obs}\prime} \le \mathrm{ack}'$ without altering earlier $\alpha_{\mathrm{conf}}'$). Settling with zero breaches for $i \ge \mathrm{len}$ satisfies every hypothesis of Theorem~\ref{thm:escrow} and feeds its zero-delay suffix cap directly into Theorem~\ref{thm:tworate}(1), concluding $h_{k+1} = h'_{\mathrm{len}} \ge 0$.
+\end{proof}
+
+Because the Flushed Entry Guard uses relaxed initialization $h \ge \hho < \mbuf$ (Theorem~\ref{thm:tworate}), staging finishes in finite time. At $\mbuf = 4.2$, Check~12 confirms $K_{\mathrm{stage}} = 33$ ticks under exact $\Phitwo = 3.39012$, compared with $K_{\mathrm{stage}} = 34$ ticks under the conservative rational \textsc{Lean 4} witness bound $3.46$. This prevents unstaged 1-tick crashes ($h = 0.05 \to -0.12$ without staging; Fig.~\ref{fig:fig3}(b)). Separately, on Check~7's globally feasible 1-step Simplex quadrotor regime, Check~10 verifies dynamically simulated $0.0\%$ tracking overhead ($160.02$ vs.\ $160.02$, $0$ ACI ticks).
+
+%% ============================================================================
+\section{Delayed Feedback and ACK-Tracked Credit-Escrow}\label{sec:delay}
+%% ============================================================================
+
+Perception and network pipelines rarely return miss labels on the same tick. We first tighten raw delayed feedback from first principles, and then mechanize Kung's~\cite{kung1994} ACK-tracked Credit-Escrow scheme under bounded variable delay (\texttt{CreditEscrowDelay.lean}, 567 LOC). In plain words, Credit-Escrow works like a temporary credit-card hold: the shield deducts one token as soon as an action is sent, and refunds that token the instant its acknowledgment comes back clean. That prevents delayed misses from piling up invisibly in flight while keeping lockout recovery completely independent of delay.
+
+For $\tau_d \in \N$ and $f : \N \to \N$, let $\mathrm{obsDelayed}(\tau_d, f, t) := \mathbf{1}[\tau_d \le t]\,f(t-\tau_d)$ and define the $\tau_d$-window pipeline count $\mathrm{inFlightCount}(\tau_d, f, t) := \sum_{j \in [\max(0,\, t-\tau_d),\, t)} f_j$.
+
+\begin{theorem}[First-Principles Raw Delayed Feedback -- \texttt{thm11a\_*}]\label{thm:rawdelay}
+Let $\amax > 0$, $\gaci > 0$, $\atgt \in (0,1)$, $\tau_d \in \N$, and $D_{\mathrm{raw}} \in \N$ satisfy $1 - \atgt + \tau_d \le D_{\mathrm{raw}} \atgt$. Under $\alpha_{t+1} = \mathrm{sbAciStep}(\amax, \gaci, \atgt, \alpha_t, \mathrm{obsDelayed}(\tau_d, e^{\mathrm{true}}, t))$ with $-\gaci(1-\atgt) < \alpha_0 \le \amax$, $e^{\mathrm{true}}_t \in \{0,1\}$, and $\alpha_t \le 0 \Rightarrow e^{\mathrm{true}}_t = 0$, define $\Nflt_t := \mathrm{inFlightCount}(\tau_d, e^{\mathrm{true}}, t)$ and $\Psi_t := \alpha_t - \gaci(1-\atgt) \Nflt_t$. Then (\leanid{thm11a\_raw\_delayed\_feedback\_first\_principles}):
+\begin{enumerate}
+  \item $-\gaci(1+\tau_d)(1-\atgt) < \Psi_t \le \alpha_t \le \amax$ for all $t \in \N$;
+  \item $\sum_{j<k} e^{\mathrm{true}}_{s+j} \le \mathrm{suffixCap}(\atgt,\, \amax/\gaci + 1 - \atgt + \tau_d,\, k)$ for all $s,k \in \N$ (saving $\tau_d(1-\atgt)$ over Theorem~\ref{thm:suffix});
+  \item $\forall s \in \N,\; \exists k \le D_{\mathrm{raw}},\; \alpha_{s+k} > 0$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+Using the exact pipeline conservation identity $\Nflt_{t+1} + \mathrm{obsDelayed}(\tau_d, e^{\mathrm{true}}, t) = \Nflt_t + e^{\mathrm{true}}_t$, expanding $\Psi_{t+1} - \Psi_t$ on the unclamped branch yields $\gaci\atgt(1 - \mathrm{obsDelayed}_t) - \gaci(1-\atgt)e^{\mathrm{true}}_t$. Because $\mathrm{obsDelayed}_t \le 1$, the first term is nonnegative, so $\Psi_t$ drops by at most $\gaci(1-\atgt)$ and only when $\alpha_t > 0$ ($\Nflt_t \le \tau_d$), preserving $\Psi_t > -\gaci(1+\tau_d)(1-\atgt)$ inductively. For Part~(2), the distinct telescoping potential $\alpha_t - \gaci \Nflt_t$ cancels $\mathrm{obsDelayed}_t$ identically and eliminates $\tau_d(1-\atgt)$ from the burst constant via \leanid{suffixCap\_of\_telescoping\_bounds}. For Part~(3), during a contiguous lockout starting at $s$, all $\Nflt_s \le \tau_d$ in-flight breaches drain within the first $\tau_d$ ticks, after which $\alpha$ rises linearly at rate $\gaci \atgt$ per tick and turns strictly positive within $D_{\mathrm{raw}}$ ticks.
+\end{proof}
+
+Theorem~\ref{thm:rawdelay} exposes raw delay's operational penalty: worst-case lockout dwell inflates linearly with delay as $D_{\mathrm{raw}} = \lceil (1-\atgt + \tau_d)/\atgt \rceil$ ($19 \to 59$ ticks at $\tau_d = 2, \atgt = 0.05$, and $119$ ticks at $\tau_d = 5$; Check~11 achieves $59$ causally).
+
+To eliminate delay from lockout dwell \emph{and} handle real variable network/perception jitter ($0 \le \mathrm{lag}(t) \le \tau_d$, including immediate same-tick ACKs $\mathrm{lag}=0$, out-of-order arrivals, and batched catch-up ACKs $\mathrm{ack}_t > 1$), Credit-Escrow tracks actual unacknowledged in-flight active dispatches $\nflt_t \in \N$ via Kung's ACK accounting:
+\begin{equation}\label{eq:ack_step}
+  \nflt_{t+1} + \mathrm{ack}_t = \nflt_t + \mathrm{act}_t, \qquad \Nflt_{t+1} + e^{\mathrm{obs}}_t = \Nflt_t + e^{\mathrm{true}}_t, \qquad \nflt_0 = 0,
+\end{equation}
+subject to physical subset conservation ($e^{\mathrm{true}}_t \le \mathrm{act}_t$, $e^{\mathrm{obs}}_t \le \mathrm{ack}_t$, $\Nflt_t \le \nflt_t$) and the bounded-lag invariant $\nflt_t \le \mathrm{inFlightCount}(\tau_d, \mathrm{act}, t)$ (every action dispatched more than $\tau_d$ ticks ago has settled). The causal escrow gate admits active control iff the observable balance $\eobs_t := \alpha_{\mathrm{conf},t} - \gaci \nflt_t$ is strictly positive:
+\begin{equation}\label{eq:escrow_gate}
+  \mathrm{act}_t := \mathbf{1}\!\big[\alpha_{\mathrm{conf},t} - \gaci \nflt_t > 0\big],\quad
+  \alpha_{\mathrm{conf},t+1} = \mathrm{sbAciStep}(\amax, \gaci, \atgt, \alpha_{\mathrm{conf},t}, e^{\mathrm{obs}}_t).
+\end{equation}
+
+\begin{theorem}[Kung-1994 ACK-Tracked Variable-Delay Credit-Escrow -- \texttt{thm11b\_*}]\label{thm:escrow}
+Let $\amax > 0$, $\gaci > 0$, $\atgt \in (0,1)$, $\tau_d \in \N$, and $D_{\mathrm{esc}} := D_0 \in \N$ satisfy $1 - \atgt \le D_0 \atgt$. Under \eqref{eq:ack_step}--\eqref{eq:escrow_gate} with $-\gaci(1-\atgt) < \alpha_{\mathrm{conf},0} \le \amax$, define $\eobs_t := \alpha_{\mathrm{conf},t} - \gaci \nflt_t$ and the virtual settled state $\alpha_{\mathrm{true},t} := \alpha_{\mathrm{conf},t} - \gaci \Nflt_t$.
+\begin{enumerate}
+  \item \emph{(Escrow and Virtual Invariants -- \leanid{thm11b\_ack\_tracked\_variable\_delay\_credit\_escrow}.)} Under the cap guard $\tau_d \gaci \le \amax$ (i.e., $B \ge \tau_d$), $-\gaci(1-\atgt) < \eobs_t \le \alpha_{\mathrm{true},t} \le \amax$ for all $t \in \N$.
+  \item \emph{(Zero-Delay Suffix Envelope.)} Under $\tau_d \gaci \le \amax$, $\sum_{j<k} e^{\mathrm{true}}_{s+j} \le \mathrm{suffixCap}(\atgt,\, \amax/\gaci + 1 - \atgt,\, k)$ for all $s,k \in \N$ (even under batched $e^{\mathrm{obs}}_t > 1$, because $e^{\mathrm{obs}}_t$ cancels identically in $\alpha_{\mathrm{true},t+1} - \alpha_{\mathrm{true},t}$).
+  \item \emph{(Delay-Free Sharp Dwell.)} Under $\tau_d \gaci \le \amax$, $\forall s \in \N,\; \exists k \le D_{\mathrm{esc}} = D_0,\; \mathrm{act}_{s+k} = 1$, completely independent of $\tau_d$.
+  \item \emph{(Variable-Delay BDP Throughput Dichotomy -- \leanid{thm11b\_ack\_tracked\_bdp\_throughput\_dichotomy}.)} Under zero misses ($e^{\mathrm{obs}}_t = 0$) from $\alpha_{\mathrm{conf},0} = \amax$ (without requiring $\tau_d \gaci \le \amax$), strict BDP headroom $\tau_d \gaci < \amax$ sustains $100\%$ continuous active throughput ($\forall t,\, \mathrm{act}_t = 1$) across \emph{every} variable-lag realization $0 \le \mathrm{lag}(t) \le \tau_d$, whereas maximum-lag first-in, first-out (FIFO) operation with $\tau_d \ge 1$ and $\amax \le \tau_d \gaci$ forces mandatory throttling within every $\tau_d + 1$ ticks ($\forall s,\, \exists k \le \tau_d,\, \mathrm{act}_{s+k} = 0$).
+\end{enumerate}
+Constant lossless FIFO delay (\leanid{thm11b\_credit\_escrow\_delay\_compensation} and \leanid{thm11b\_escrow\_bdp\_throughput\_dichotomy}) follows directly as the special case $\nflt_t = \mathrm{inFlightCount}(\tau_d, \mathrm{act}, t)$ and $\mathrm{ack}_t = \mathrm{obsDelayed}(\tau_d, \mathrm{act}, t)$.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+On the unclamped branch of $\alpha_{\mathrm{conf},t+1}$, substituting $\nflt_{t+1} = \nflt_t + \mathrm{act}_t - \mathrm{ack}_t$ yields $\eobs_{t+1} = \eobs_t + \gaci(\atgt - \mathrm{act}_t) + \gaci(\mathrm{ack}_t - e^{\mathrm{obs}}_t)$, where the credit refund $\gaci(\mathrm{ack}_t - e^{\mathrm{obs}}_t) \ge 0$ unconditionally. On the clamped branch $\alpha_{\mathrm{conf},t+1} = \amax$, bounded lag gives $\nflt_{t+1} \le \tau_d \le \amax/\gaci$, so $\eobs_{t+1} \ge 0 > -\gaci(1-\atgt)$. In Part~(3), during any locked tick $\mathrm{act}_{s+m} = 0$ with $\tau_d \ge 1$, the index $s+m$ lies inside $[s+m+1-\tau_d, s+m+1)$, forcing $\nflt_{s+m+1} \le \tau_d - 1$, so clamping to $\amax$ immediately gives $\eobs_{s+m+1} \ge \gaci > 0$ and never traps lockout; otherwise $\eobs$ rises by at least $\gaci\atgt$ per locked tick and escapes within $D_0$ steps.
+\end{proof}
+
+\noindent\textbf{Honest Equal-$\beta$ Delay Trade-Off.}
+Sustaining continuous zero-miss throughput requires a larger raw bucket $B_{\mathrm{esc}} = \tau_d + B_{\mathrm{eff}}$ ($B_{\mathrm{eff}} > 0$), which satisfies the exact conservation identity $\beta_{\mathrm{esc}}(\tau_d + B_{\mathrm{eff}}) = \beta_{\mathrm{raw}}(B_{\mathrm{eff}})$. Credit-Escrow does not cheat information-theoretic delay limits. Instead, at the exact same worst-case safety margin $\beta$, it cuts worst-case lockout dwell from $19 + 20\tau_d$ down to $19$ (Fig.~\ref{fig:fig4}(a)) and lifts $20{,}000$-tick simulated uptime ($97.86\%$ vs.\ $92.73\%$ at $\tau_d=5, p=0.02$; Fig.~\ref{fig:fig4}(b)). The trade-off is more frequent active/backup micro-switching under heavy contention ($814$ vs.\ $228$ switches at $\tau_d=5, p=0.02$, and $6{,}339$ vs.\ $892$ at $\tau_d=2, p=0.05$). Under variable jitter $\mathrm{lag} \in \{0,1,2\}$ at $B=5, \tau_d=2$, Check~11 confirms $87$ immediate $\mathrm{lag}=0$ ACKs, batched ACKs up to size $2$, $\min \eobs / \gaci = -0.90 > -0.95$ tokens, max dwell $19$, and $0$ suffix-cap violations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig4_credit_escrow_delay.pdf}
+\caption{\textbf{(a)} Worst-case lockout dwell across maximum delay $\tau_d \in \{0,\dots,5\}$ at $\atgt = 0.05$: raw delay inflates linearly ($D_{\mathrm{raw}} = 19 + 20\tau_d$, Theorem~\ref{thm:rawdelay}), whereas ACK-tracked Credit-Escrow holds delay-free dwell $D_{\mathrm{esc}} = D_0 = 19$ (Theorem~\ref{thm:escrow}). \textbf{(b)} Equal-$\beta$ $20{,}000$-tick uptime comparison ($\mathrm{Raw}(B_{\mathrm{eff}})$ vs.\ $\mathrm{Escrow}(B_{\mathrm{eff}} + \tau_d)$, $B_{\mathrm{eff}}=1$): Escrow dominates on both uptime and dwell while trading higher micro-switching frequency under contention.}\label{fig:fig4}
+\end{figure}
+
+%% ============================================================================
+\section{Lean 4 Mechanization Engineering, Reference Shield, and Evaluation}\label{sec:mech}
+%% ============================================================================
+
+To make the formalization reusable, transparent, and verifiable on modest workstations (8--16\,GB RAM laptops), we engineered the \textsc{Lean 4} library around modularity, algebraic simplicity, reverse-exhaustive kernel auditing, and zero-dependency runtime tooling.
+
+\subsection{Modular 7-File \textsc{Lean 4} \texttt{v4.30.0} Architecture}
+
+The formalization targets stable \textsc{Lean 4} \texttt{v4.30.0} pinned against \texttt{mathlib4 @ v4.30.0} with a committed deterministic \texttt{lake-manifest.json} (9 locked packages, \texttt{mathlib} commit \texttt{c5ea0035}) and strict \texttt{moreLeanArgs := \#["-DwarningAsError=true"]} in \texttt{lakefile.lean}. We partition 4,885 lines of \textsc{Lean 4} into 4,719 LOC across 7 domain modules plus 166 LOC in \texttt{AxiomCheck.lean} (excluding the 7-line root barrel), forming the acyclic import DAG in Fig.~\ref{fig:arch} and Table~\ref{tab:declmap}. Specifically, \texttt{TokenBucket} (721 LOC; importing \texttt{Mathlib.Tactic} only) feeds three parallel branches: \texttt{LinearIssfCbf} (917 LOC) $\to$ \texttt{TwoRateIssfCbf} (895 LOC), \texttt{FosterLyapunov} (582 LOC), and \texttt{CreditEscrowDelay} (567 LOC). Those branches converge in \texttt{CompositeAutomaton} (498 LOC), \texttt{Witnesses} (539 LOC), and \texttt{AxiomCheck} (166 LOC). Factoring repeated telescoping bounds, geometric recharge unrolling, linear-recovery dwell, and $\tau_d = 0$ specialization kept the core proof library concise while adding universally quantified witnesses across all 7 modules and strengthening Proposition~\ref{prop:8cv1} and \texttt{AxiomCheck.lean}. With prebuilt \texttt{mathlib4} \texttt{.olean} files via \texttt{lake exe cache get}, full verification finishes in under 1.5 minutes on a standard CPU workstation (incremental rebuilds take 4--15\,s).
+
+\subsection{Key Proof-Engineering Patterns: Zero Filter and Measure Bloat}
+
+Three proof-engineering choices keep every proof transparent, fast, and resilient across \texttt{mathlib4} upgrades:
+
+\noindent\textbf{Subtraction-Free Algebraic Tails Avoiding \texttt{Filter.Tendsto}.}
+Both uniform Abel summation (Theorem~\ref{thm:issf}) and nonlinear two-rate Abel summation (Theorem~\ref{thm:tworate}) bound finite-horizon sums uniformly for all $T \in \N$ without passing through infinite series (\texttt{tsum}) or limits (\texttt{Filter.Tendsto}). Each proof isolates an exact finite closed form and exhibits an explicit nonnegative algebraic residual dropped via \texttt{linarith} and \texttt{nlinarith}, eliminating convergence side-conditions entirely.
+
+\noindent\textbf{Finite-Tree Expectation Avoiding \texttt{MeasureTheory} Bloat.}
+In \texttt{FosterLyapunov.lean}, formalizing the finite-horizon Foster--Lyapunov drift bound (Theorem~\ref{thm:fl}(2)) over arbitrary bucket-Markov policies $p_{\mathrm{fn}}(t, b) \in [0, p]$ requires zero measure-theoretic filtration boilerplate. Defining \texttt{expectedLockoutCount} and \texttt{expectedLyap} recursively over the binary branching horizon $T \in \N$ lets us prove the coupled supermartingale bound by plain induction on $T$, while stationary results quantify over arbitrary finite distributions $(S : \mathrm{Finset}\;\iota, w : \iota \to \R)$.
+
+\noindent\textbf{Reverse-Exhaustive Fail-Closed Kernel Axiom Auditing (\texttt{AxiomCheck.lean}).}
+Standard \texttt{\#print axioms} is purely informational and still exits with code $0$ even when \texttt{sorryAx} is present. A naive namespace-prefix filter can also miss \texttt{private} declarations, root-namespace axioms, or \texttt{native\_decide} definitions. To close these gaps, our elaboration command \texttt{\#verify\_standard\_axioms} verifies duplicate-free \texttt{auditedDecls} (51 primary entries) and walks every constant owned by any \texttt{SelfBoundingACICBF.*} module via \texttt{env.getModuleIdxFor?} and \texttt{Lean.privateToUserName}:
+\begin{lstlisting}
+elab "#verify_standard_axioms" : command => do
+  let env <- getEnv
+  if auditedDecls.eraseDups.length != auditedDecls.length then
+    throwError "AXIOM AUDIT FAILED: duplicate entry in auditedDecls"
+  for decl in auditedDecls do
+    if !env.contains decl then
+      throwError "AXIOM AUDIT FAILED: missing declaration '{decl}'"
+    let bad := (<- liftCoreM (Lean.collectAxioms decl)).filter (!allowedAxioms.contains .)
+    if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: '{decl}' uses {bad}"
+  for (name, cinfo) in env.constants.toList do
+    if isOwnedLibraryConstant env name then
+      match cinfo with
+      | .axiomInfo _ | .opaqueInfo _ =>
+        throwError "AXIOM AUDIT FAILED: custom/opaque constant '{name}' declared"
+      | .thmInfo _ =>
+        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (!allowedAxioms.contains .)
+        if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: '{name}' uses {bad}"
+        if isPrimaryTheoremName name && !auditedDecls.contains (Lean.privateToUserName name) then
+          throwError "AXIOM AUDIT FAILED: primary theorem '{name}' missing from auditedDecls"
+      | .defnInfo _ | .inductInfo _ | .ctorInfo _ =>
+        let bad := (<- liftCoreM (Lean.collectAxioms name)).filter (!allowedAxioms.contains .)
+        if !bad.isEmpty then throwError "AXIOM AUDIT FAILED: def/induct '{name}' uses {bad}"
+      | _ => pure ()
+\end{lstlisting}
+Running \texttt{lake env lean -DwarningAsError=true} \texttt{SelfBoundingACICBF/\allowbreak AxiomCheck.lean} verifies 51/51 primary declarations within 73 source-authored theorems and lemmas (plus 22 definitions and 1 inductive type). It checks all 268 elaborated \texttt{.thmInfo} and 47 \texttt{.defnInfo} kernel constants strictly inside \texttt{[propext, Classical.choice, Quot.sound]}. Automated negative \texttt{--stdin} tests injecting \texttt{private axiom}, root-namespace \texttt{axiom}, \texttt{native\_decide} definitions, \texttt{opaque} constants, and unlisted root-namespace \texttt{thm*} declarations all fail closed with exit code $1$ and explicit \texttt{AXIOM AUDIT FAILED} diagnostics.
+
+\subsection{Declaration Map and Split Compositional Witnesses}\label{sec:witnesses}
+
+A subtle hazard in multi-theorem formalizations is citing one parameter tuple across incompatible hypotheses. For example, combining zero-delay $B=3$ Foster--Lyapunov bounds with a $\tau_d = 2$ Credit-Escrow channel leaves only $B_{\mathrm{eff}} = B - \tau_d = 1$ effective headroom, raising simulated lockout to $2.92\%$ versus the zero-delay $0.619\%$ bound (verified in Check~12). We eliminate this hazard by mechanizing \emph{four universally quantified theorem-instantiated witnesses} in \texttt{Witnesses.lean} (Table~\ref{tab:declmap}), proving the irrational power inequality via the exact rational lower bound $99/100 \le (16/19)^{1/20}$ (\leanid{rpow\_16\_19\_inv20\_ge}):
+\begin{itemize}
+  \item \leanid{witness\_core\_baseline} (Theorems~\ref{thm:tb}--\ref{thm:dwell}, \ref{thm:issf}--\ref{thm:sturmian}): Sets $\gamma=1/5, \atgt=1/20, \amax=\gaci=1/25$ ($B=1$), $\Bmax=1, \mbuf=2, M=2, D=19, k_{\mathrm{tol}}=1$. It exports \leanid{thm5\_anti\_chatter\_and\_right\_limit\_pareto} and universally quantified \leanid{thm3\_infinite\_horizon\_issf\_cbf\_safety}.
+  \item \leanid{witness\_zero\_delay\_compositional} (Theorems~\ref{thm:tb}--\ref{thm:dwell}, \ref{thm:sturmian}, \ref{thm:tworate}, \ref{thm:cons}--\ref{thm:comp} at $\tau_d = 0$): Sets $\gact=1/5, \gbak=1/20, \atgt=1/20, \amax=1/50, \gaci=1/150$ ($B=3$), $M=4, \Bmax=1, \mbuf=21/5$ ($4.2$), $\hmax=9/2$ ($4.5 < 5$), $D_0=19, k_{\mathrm{tol}}=3, K_{\mathrm{stage}}=34$. It exports \leanid{thm8a\_two\_rate\_strictly\_tighter\_than\_static}, \leanid{thm9c\_constructive\_exponent\_and\_lundberg\_root}, full \leanid{thm10a\_workspace\_feasibility\_separation}, \leanid{thm10b\_staging\_finite\_termination}, and universally quantified \leanid{thm10b\_three\_mode\_composite\_safety}.
+  \item \leanid{witness\_delayed\_credit\_escrow} (Theorems~\ref{thm:tb}--\ref{thm:dwell}, \ref{thm:tworate}, \ref{thm:ws}, \ref{thm:comp}(2), \ref{thm:escrow} at $\tau_d = 2$): Sets $\gact=1/5, \gbak=1/20, \atgt=1/20, \amax=1/50, \gaci=1/250$ ($B=5$, effective post-escrow headroom $B_{\mathrm{eff}} = B - \tau_d = 3$), $M=6, \Bmax=1, \mbuf=9/2$ ($4.5$), $\hmax=19/4$ ($4.75 < 5$), $D_0=19, K_{\mathrm{stage}}=45$. It clears strict BDP headroom $\tau_d \gaci < \amax$ and exports universally quantified \leanid{thm11b\_ack\_tracked\_variable\_delay\_credit\_escrow}, \leanid{thm11b\_ack\_tracked\_bdp\_throughput\_dichotomy}, and \leanid{thm10c\_flushed\_delayed\_composite\_safety}.
+  \item \leanid{witness\_rounding\_v1\_bonferroni} (Theorems~\ref{thm:rounding}, \ref{thm:tworate}(3), \ref{thm:fl}(4), \ref{thm:rawdelay}, and Proposition~\ref{prop:8cv1}): Exports universally quantified trajectory statements covering pre-/post-clamp rounding ($d_a = 9/1000, D_{\mathrm{pert}}=99$) and two-rate barrier rounding ($d_h = 1/100, m_{\mathrm{eff}}=4$). It also certifies reserve-floor authority-cap coupling ($\hfl = 1/4, K_{\mathrm{rec}}=3$), the 4-CBF Bonferroni Foster--Lyapunov bound ($p_{\mathrm{union}} \le \sum_{i=1}^4 p_i \le 1/50$), and raw delayed dwell ($D_{\mathrm{raw}} = 59$ at $\tau_d = 2$).
+\end{itemize}
+
+\begin{table}[!p]
+\caption{Bijective Rosetta map between manuscript results, modular \textsc{Lean 4} \texttt{v4.30.0} files (4,719 domain LOC), all 51 primary declarations audited in \texttt{AxiomCheck.lean}, and external cross-checks.}\label{tab:declmap}
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{0.86}
+\scriptsize
+\begin{tabular}{@{}L{0.18\textwidth}L{0.11\textwidth}L{0.535\textwidth}L{0.125\textwidth}@{}}
+\toprule
+Lean Module (LOC) & Paper Result & Audited \textsc{Lean 4} Declarations (51 Primary) & Checks \\
+\midrule
+\texttt{Token\allowbreak Bucket.lean} (721) & Thms.~\ref{thm:tb}--\ref{thm:rounding} & \leanid{thm1\_self\_bounding\_lower\_invariant}, \leanid{thm1\_token\_bucket\_isomorphism}, \leanid{thm2\_all\_suffix\_breach\_envelope}, \leanid{thm2\_delayed\_feedback\_envelope}, \leanid{thm5\_liveness\_dwell\_bound}, \leanid{thm5\_total\_lockout\_cap}, \leanid{thm5\_anti\_chatter\_and\_right\_limit\_pareto}, \leanid{thm7\_preclamp\_rounding\_bridge}, \leanid{thm7\_postclamp\_and\_perturbed\_dwell}, \leanid{thm7\_barrier\_rounding\_no\_double\_count} (10) & Checks~1, 2, 4, 6; Z3~8 \\
+\addlinespace[2pt]
+\texttt{Linear\allowbreak IssfCbf.lean} (917) & Thms.~\ref{thm:issf}--\ref{thm:cex} & \leanid{abel\_summation\_geom}, \leanid{issf\_cbf\_unrolled\_gronwall}, \leanid{thm3\_infinite\_horizon\_issf\_cbf\_safety}, \leanid{issf\_cbf\_safety\_of\_suffixCap}, \leanid{thm4\_sturmian\_forward\_realizability\_and\_sharpness}, \leanid{thm4\_unit\_fraction\_not\_necessary\_witness}, \leanid{thm4\_non\_unit\_fraction\_fails\_sturmian\_witness}, \leanid{persistent\_shock\_breaks\_horizon\_safety}, \leanid{thm6\_clamped\_aci\_breaks\_horizon\_safety}, \leanid{thm6\_zero\_drift\_backup\_breaks\_safety} (10) & Checks~3, 5 \\
+\addlinespace[2pt]
+\texttt{TwoRate\allowbreak IssfCbf.lean} (895) & Thms.~\ref{thm:tworate}--\ref{thm:zerodrift}, Prop.~\ref{prop:8cv1} & \leanid{nonlinear\_abel\_two\_rate}, \leanid{two\_rate\_deficit\_unroll}, \leanid{thm8a\_two\_rate\_infinite\_horizon\_safety}, \leanid{thm8a\_two\_rate\_strictly\_tighter\_than\_static}, \leanid{thm8b\_zero\_drift\_impossibility\_dichotomy}, \leanid{thm8b\_pure\_aci\_fails\_zero\_drift}, \leanid{thm8b\_zero\_drift\_finite\_horizon\_cap}, \leanid{prop8c\_zero\_drift\_safe\_latch\_and\_damped\_recovery}, \leanid{prop8c\_zero\_drift\_reserve\_floor\_closed\_loop}, \leanid{thm8d\_two\_rate\_barrier\_rounding} (10) & Checks~8, 12; Z3~1, 2, 6, 7; Shield \\
+\addlinespace[2pt]
+\texttt{Foster\allowbreak Lyapunov.lean} (582) & Thms.~\ref{thm:cons}--\ref{thm:cl} & \leanid{thm9a\_pathwise\_token\_conservation}, \leanid{thm9a\_stationary\_uptime\_conservation}, \leanid{thm9b\_one\_step\_foster\_lyapunov\_drift}, \leanid{thm9b\_finite\_horizon\_expected\_lockout\_bound}, \leanid{thm9b\_stationary\_exponential\_lockout\_bound}, \leanid{thm9c\_constructive\_exponent\_and\_lundberg\_root}, \leanid{thm9d\_multi\_cbf\_bonferroni\_bridge} (7) & Checks~9, 12; Z3~3, 7 \\
+\addlinespace[2pt]
+\texttt{Composite\allowbreak Automaton\allowbreak .lean} (498) & Thms.~\ref{thm:ws}--\ref{thm:comp} & \leanid{thm10a\_workspace\_feasibility\_separation}, \leanid{thm10a\_open\_loop\_uncontrollable\_gust\_remark}, \leanid{thm10b\_staging\_finite\_termination}, \leanid{thm10b\_three\_mode\_composite\_safety}, \leanid{thm10c\_flushed\_delayed\_composite\_safety} (5) & Checks~7, 10; Z3~9; Shield \\
+\addlinespace[2pt]
+\texttt{Credit\allowbreak Escrow\allowbreak Delay.lean} (567) & Thms.~\ref{thm:rawdelay}--\ref{thm:escrow} & \leanid{thm11a\_raw\_delayed\_feedback\_first\_principles}, \leanid{thm11b\_ack\_tracked\_variable\_delay\_credit\_escrow}, \leanid{thm11b\_credit\_escrow\_delay\_compensation}, \leanid{thm11b\_ack\_tracked\_bdp\_throughput\_dichotomy}, \leanid{thm11b\_escrow\_bdp\_throughput\_dichotomy} (5) & Check~11; Z3~4, 5, 6; Shield \\
+\addlinespace[2pt]
+\texttt{Witnesses.lean} (539) & Sec.~\ref{sec:witnesses} (W1--W4) & \leanid{witness\_core\_baseline}, \leanid{witness\_zero\_delay\_compositional}, \leanid{witness\_delayed\_credit\_escrow}, \leanid{witness\_rounding\_v1\_bonferroni} (4) & \texttt{Axiom\allowbreak Check} (51/51); Shield \\
+\botrule
+\end{tabular}
+\end{table}
+
+\subsection{Empirical Audit of Bugs Caught by \textsc{Lean 4}, Z3, and Review}
+
+Because large language models assisted with algebraic exploration and tactic drafting, a central question for automated reasoning is what concrete defects deterministic checkers actually catch. Table~\ref{tab:bugaudit} catalogs eleven genuine hypothesis, modeling, and runtime-implementation bugs surfaced and eliminated prior to final certification.
+
+\begin{table}[!p]
+\caption{Empirical defect ledger: concrete hypothesis, modeling, and implementation bugs caught by the \textsc{Lean 4} kernel, Z3 SMT counterexample search, and structured adversarial auditing.}\label{tab:bugaudit}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.04}
+\footnotesize
+\begin{tabular}{@{}L{0.18\textwidth}L{0.13\textwidth}L{0.31\textwidth}L{0.30\textwidth}@{}}
+\toprule
+Component & Caught By & Latent Defect Before Fix & Certified Remediation \\
+\midrule
+Post-clamp rounding (Thm.~\ref{thm:rounding}(2)) & \textsc{Lean 4} kernel & Missing guard $d_a < \amax$ allowed negative rounding noise to trap $\alpha_{t+1} = \amax + \eta_t \le 0$ permanently. & Added explicit $d_a < \amax$ hypothesis and proved full post-clamp \texttt{suffixCap} + dwell escape. \\
+\addlinespace[2pt]
+Credit-Escrow cap (Thm.~\ref{thm:escrow}) & Z3 SMT (Audit 5) & Dropping $B \ge \tau_d$ ($\tau_d \gaci \le \amax$) yielded a \texttt{sat} trace violating $\eobs > -\gaci(1-\atgt)$. & Enforced $\tau_d \gaci \le \amax$ in \textsc{Lean 4}, Z3, and \texttt{reference\_shield.py}. \\
+\addlinespace[2pt]
+Credit-Escrow at $\tau_d = 0$ & \textsc{Lean 4} kernel & Missing $0 < \amax$ broke escape from lockout when clamping occurred at $\tau_d = 0$. & Added explicit $0 < \amax$ hypothesis across Theorems~\ref{thm:rawdelay}--\ref{thm:escrow}. \\
+\addlinespace[2pt]
+Two-rate dominance (Thm.~\ref{thm:tworate}(2)) & Adversarial audit & Loose knee $M=0$ at $\beta = 10, \gbak = 0.19$ yielded $\Phitwo = 9.696 > 5.0 = 1/\gact$. & Required tight knee $\beta < (M+1)(1-\atgt)$ in \textsc{Lean 4} and fail-closed Python checks. \\
+\addlinespace[2pt]
+Reserve-floor damping (Prop.~\ref{prop:8cv1}) & Z3 SMT (Audit 2) & Omitting $\Bmax < \mbuf$ allowed $\hgate \ge \mbuf$, making recovery unreachable. & Enforced $\Bmax + \hfl < \mbuf$ and proved infinite-horizon $h_T \ge \hfl$. \\
+\addlinespace[2pt]
+3-Mode staging (Thm.~\ref{thm:comp}(1)) & Adversarial audit & Setting $\hho = \mbuf$ caused infinite asymptotic staging deadlock under $(1-\gbak)^k$. & Relaxed initialization to $\hho = \Bmax\Phitwo < \mbuf$, giving finite $K_{\mathrm{stage}}$. \\
+\addlinespace[2pt]
+Variable delay vs.\ FIFO (Thm.~\ref{thm:escrow}) & Adversarial audit & Constant-FIFO \texttt{obsDelayed} contradicted TCB $\mathrm{lag} \le \tau_d$ and double-debited early $\mathrm{lag}=0$ ticks. & Upgraded Theorem~\ref{thm:escrow} to Kung-1994 ACK accounting ($\nflt_{t+1} + \mathrm{ack}_t = \nflt_t + \mathrm{act}_t$). \\
+\addlinespace[2pt]
+Master Witness composition & Adversarial audit & Combining $B=3$ with $\tau_d=2$ left $B_{\mathrm{eff}}=1$ ($2.92\%$ lockout vs.\ $0.619\%$ bound). & Split into \leanid{witness\_zero\_delay\_compositional} ($B=3$) and \leanid{witness\_delayed\_credit\_escrow} ($B=5, \tau_d=2$). \\
+\addlinespace[2pt]
+Zero-drift counterexample \& Multi-CBF union & Adversarial audit & Draft $\mbuf = 1.80933$ fell below $\Phic$ ($1.992$), and \v{S}id\'ak $1-(1-p_i)^m$ assumed barrier independence. & Strengthened Theorem~\ref{thm:cex}(2) to $\mbuf=2 \ge \Phic$ ($h_{22} = -11/25$) and bridged Boole's union bound in Theorem~\ref{thm:fl}(4). \\
+\addlinespace[2pt]
+Python helper domain guards & Adversarial audit & \texttt{phi\_two\_rate\_closed} crashed at $\gbak = \gact$ and accepted $\gbak > \gact$. & Delegated $\gbak = \gact$ to $\Phic$ and raised \texttt{ValueError} on $\gbak > \gact$ or loose $M$. \\
+\addlinespace[2pt]
+Runtime shield safety guards & Code review & \texttt{reference\_shield.py} lacked pipeline drain, \texttt{NaN} guards, $\nflt \le \tau_d$ lockout, exact \texttt{Fraction} knees, and single-tick refill guards. & Fixed all guards in \texttt{SelfBoundingShield} and \texttt{compute\_safe\_envelope} with standalone regression tests. \\
+\botrule
+\end{tabular}
+\end{table}
+
+\subsection{Reference Shield, Diagnostics, Z3 Validation, and Benchmark Protocol}
+
+To bridge formal theorems and deployable control code without heavy dependencies, the artifact ships five lightweight Python tools. All five are read-only mount safe (\texttt{--no-write}) and immune to \texttt{python3 -O} assertion stripping:
+\begin{itemize}
+  \item \textbf{\texttt{shield/reference\_shield.py} (pure stdlib):} Exports \texttt{compute\_safe\_\allowbreak envelope(\ldots)} using exact \texttt{fractions.Fraction} and outward-safe high-precision \texttt{Decimal} arithmetic. It also implements \texttt{SelfBoundingShield}, an $O(1)$ per-tick filter supporting Kung-1994 ACK-tracked Credit-Escrow (\texttt{step\_dispatch} and \texttt{settle\_tick}), sliding-window $\nflt \le \tau_d$ lag-fault latching, safe pipeline drain when returning to \texttt{simplex}, fail-closed \texttt{NaN}/\texttt{Inf} guards, and $O(1)$ downward-rounded \texttt{damped\_authority}. Built-in self-tests check split witnesses, 1,500-tick jitter traces, perturbation bounds, and runtime edge cases.
+  \item \textbf{\texttt{diagnostics/run\_diagnostics.py} (12/12 passing, pure stdlib):} Cross-checks Theorems~\ref{thm:tb}--\ref{thm:escrow} via exact \texttt{fractions.Fraction} math and pure-stdlib Gaussian elimination for exact Markov stationary distributions. It verifies 2,000-trial Sturmian sweeps ($0$ failures, max Abel error $1.78 \times 10^{-15}$), the $T=6$ non-unit failure witness, the causal $\mbuf = 2$ zero-drift counterexample ($h_{22} = -0.44$), 500-tick reserve-floor traces (Proposition~\ref{prop:8cv1}, $\min h = 0.25$), and 4,000-tick variable-jitter ACK traces ($0$ suffix-cap violations). Check~12 verifies live parity against \texttt{reference\_shield.py} and all TCB metrics.
+  \item \textbf{\texttt{diagnostics/z3\_smt\_crosscheck.py} (9/9 passing, Z3 \texttt{5.1.0}~\cite{demoura2008}):} Runs deterministic seeded dual-query QF\_LIRA and QF\_NRA audits. Each audit pairs constructive \texttt{sat} witnesses and \texttt{unsat} safety refutations with intentional guard-removal \texttt{sat} counterexamples. The first five audits cover two-rate deficit guards, Proposition~\ref{prop:8cv1} reserve-floor authority coupling, pathwise conservation, raw delay dwell sharpness, and FIFO plus ACK-tracked Credit-Escrow. The remaining four cover two-rate barrier rounding (Theorem~\ref{thm:tworate}(3)), a 16-atom simplex Bonferroni union refuting \v{S}id\'ak independence (Theorem~\ref{thm:fl}(4)), pre-/post-clamp rounding (Theorem~\ref{thm:rounding}), and 4-tick delayed 3-mode Flushed Entry Guard safety (Theorem~\ref{thm:comp}).
+  \item \textbf{\texttt{scripts/check\_paper\_parity.py} (pure stdlib, acyclic):} Mechanically checks exact comment-stripped bijection between \texttt{AxiomCheck.lean} (\texttt{51} primary declarations) and \texttt{paper/main.tex}, with zero dependency on compiled LaTeX \texttt{.aux} files. It checks exact per-module, \texttt{AxiomCheck.lean}, and combined \textsc{Lean 4} LOC (\texttt{4,719} domain / \texttt{4,885} combined), along with BibTeX completeness, publisher/address integrity, figure script and PDF parity, and LF line endings. It also verifies cross-document metadata (\texttt{README.md}, \texttt{PROOF\_WALKTHROUGH.md}, \texttt{CITATION.cff}, \texttt{THIRD\_PARTY\_LICENSES}) and committed JSON reports.
+  \item \textbf{\texttt{tests/test\_hardening\_regressions.py} (pure stdlib \texttt{unittest}):} Exercises adversarial shield edge cases, diagnostics helper guards, parity negative mutations, CI supply-chain pinning, and deterministic PDF metadata under both normal and \texttt{-O} runs.
+\end{itemize}
+
+\noindent\textbf{Quadrotor and Delayed-Feedback Benchmark Protocol.}
+For full reproducibility, the closed-loop evaluations in Checks~7, 10, and~11 follow three fixed deterministic protocols:
+\begin{enumerate}
+  \item \emph{Feasible-Regime 1D Quadrotor Wall-Avoidance (Checks~7 \& 10):} We simulate a double integrator $x_{t+1} = x_t + v_t \Delta t + \frac{1}{2}(u_t + w_t)\Delta t^2$, $v_{t+1} = v_t + (u_t + w_t)\Delta t$ with step $\Delta t = 0.05\,\mathrm{s}$, wall $x_{\mathrm{wall}} = 10.0\,\mathrm{m}$, setpoint $x_{\mathrm{ref}} = 9.6\,\mathrm{m}$, peak control $u_{\max} = 6.0\,\mathrm{m/s}^2$, and disturbance bound $w_{\max} = 4.0\,\mathrm{m/s}^2$. Starting from $(x_0, v_0) = (6.0, 0.0)$, a nominal proportional--derivative (PD) controller $u_{\mathrm{nom}} = \mathrm{clip}(6(x_{\mathrm{ref}}-x) - 2.5 v, \pm u_{\max})$ runs behind the braking CBF $h(x,v) = (x_{\mathrm{wall}} - x) - \max(0,v)^2 / (2(u_{\max}-w_{\max}))$ against a 100-tick gust ($w_t = 3.5$ for $t \in [20, 24]$, $0$ otherwise). Standalone fixed-margin ACI ($\gamma = 0.20, \amax = \gaci = 1/25, B = 1, \atgt = 1/20, \mbuf = 0.45$, nominal gust bound $0.5\,\mathrm{m/s}^2$, lockout input $-u_{\max}$) incurs tracking cost $245.38$ across $19$ locked ticks ($+53.34\%$ above Simplex's $160.02$). The 3-mode composite automaton stays in \texttt{simplex} for all 100 ticks ($0$ ACI ticks, cost $160.02$, $0.0\%$ overhead, $\min h \ge 0$).
+  \item \emph{Workspace Separation \& 3-Mode Switching (Check~10; Fig.~\ref{fig:fig3}(b)):} On a bounded workspace $\hmax = 4.5 < \Bmax/\gact = 5.0$ ($\gact = 0.20, \gbak = 0.05, \atgt = 0.05, B = 3, \mbuf = 4.2, \hho = 3.39$, pseudo-random number generator, PRNG, seed \texttt{1010}), a 2,000-tick run exercises repeated mode switches ($773$ ACI ticks, $170$ staging ticks, $\min h \ge 0$). Fig.~\ref{fig:fig3}(b) plots an illustrative 160-tick run driven directly by \texttt{SelfBoundingShield} (PRNG seed \texttt{1001}).
+  \item \emph{Equal-$\beta$ Delay and Variable-Jitter Sweep (Check~11; Fig.~\ref{fig:fig4}):} Exact \texttt{fractions.Fraction} simulations over $T = 20{,}000$ ticks compare $\mathrm{Raw}(B_{\mathrm{eff}})$ against $\mathrm{Escrow}(B_{\mathrm{eff}} + \tau_d)$ at $B_{\mathrm{eff}} = 1$, $\tau_d \in \{2, 5\}$, and $p \in \{0.02, 0.05\}$ (paired seeds \texttt{5000 + 10*tau\_d + 100*p}). A separate 4,000-tick variable-lag trace ($\mathrm{lag} \in \{0,1,2\}$ at $B=5, \tau_d=2$, seed \texttt{1199}) tests jitter and batched ACKs.
+\end{enumerate}
+
+%% ============================================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+%% ============================================================================
+
+Removing any lower clamp from Adaptive Conformal Inference, keeping a tight upper cap, and enforcing fail-closed fallback lockout converts ACI into a Cruz discrete token bucket. That exact equivalence produces deterministic all-suffix weakly-hard $(m,k)$ miss caps for ISSf-CBFs with zero stochastic assumptions. Across 7 modular \textsc{Lean 4} \texttt{v4.30.0} files (4,719 domain LOC), we verified 51 primary declarations within 73 source theorems and lemmas (plus 22 definitions and 1 inductive type). The proofs cover asymmetric slow backups, two-rate rounding amplification, zero-drift impossibility, and reserve-floor damping. They also certify Foster--Lyapunov exponential uptime, dependence-free Bonferroni multi-CBF union, flushed delayed 3-mode Simplex composition, and Kung-1994 ACK-tracked variable-delay Credit-Escrow. A hardened pure standard-library $O(1)$ reference shield, 12 exact-rational diagnostics, 9 dual-query Z3 audits, regression tests, and an acyclic parity verifier back every result.
+
+\noindent\textbf{Counter-Arguments, Trade-Offs, and Scope Boundaries.}
+Four principled objections deserve transparent discussion alongside our formal guarantees:
+\begin{enumerate}
+  \item \emph{Binary severity-blindness and lockout dwell:} Because Eq.~\eqref{eq:sbaci} reacts to a binary miss indicator $e_t \in \{0,1\}$, a minor quantile slip spends the same full token as a worst-case shock $\Bmax$---the severity-blindness gap recently formalized by Wu et al.~\cite{wu2026}. Entering lockout also incurs up to $D_0$ backup ticks plus the $+7.57\%$ right-limit Pareto jump of Theorem~\ref{thm:dwell}(3). Our proportional-liquidity Conformal Risk Control sequel below directly addresses this rigidity.
+  \item \emph{Dependence on a verified fallback controller:} Hard deterministic safety requires an executable backup with $\gbak > 0$ (or a bounded safe latch via Proposition~\ref{prop:8cv1}) and cannot overcome physical actuator saturation (Theorem~\ref{thm:ws}(3)). On high-dimensional or partially observable systems lacking a verified physical fallback, soft or probabilistic filters such as~\cite{huriot2026,kim2025,jahanshahi2026} remain essential.
+  \item \emph{Credit-Escrow micro-switching overhead:} At equal safety margin $\beta$, Theorem~\ref{thm:escrow} cuts lockout dwell from $19 + 20\tau_d$ down to $19$ and lifts uptime. However, it increases active/backup switching frequency under heavy contention ($814$ vs.\ $228$ switches at $\tau_d = 5, p = 0.02$), which may need actuation hysteresis on physical hardware.
+  \item \emph{Unextracted runtime TCB and multi-barrier conservatism:} While all algebraic invariants are kernel-checked in \textsc{Lean 4}, \texttt{reference\_shield.py} is validated via exact-rational regressions rather than verified extraction. Running $m$ barriers simultaneously also requires tightening per-barrier miss budgets ($p_i \le p/m$) to prevent Bonferroni uptime erosion.
+\end{enumerate}
+
+\noindent\textbf{Future Work.}
+A natural next step replaces binary misses $e_t \in \{0,1\}$ and binary lockout with continuous fractional authority $\rho_t \in [0,1]$ and bounded continuous severity loss $L_t \in [0,1]$. This yields the proportional-liquidity Conformal Risk Control (CRC)~\cite{angelopoulos2024} update $b_{t+1} = \min(B, b_t + r - \rho_t L_t)$. Preliminary SMT checks suggest that pairing fractional ACK-tracked escrow with the Proposition~\ref{prop:8cv1} reserve-floor law removes binary ACI's multi-tick lockout freeze ($D = 0$) and $+7.57\%$ right-limit Pareto jump while unifying smooth CBF damping, online CRC, and arbitrary delay compensation in one continuous shield.
+
+\clearpage
+\backmatter
+
+\section*{Statements and Declarations}
+\begin{itemize}
+  \item \textbf{Funding:} This research received no external funding.
+  \item \textbf{Competing Interests:} The author declares no competing financial or non-financial interests.
+  \item \textbf{Author Contributions:} Camila L. Johnson conceived the mathematical theory, designed the formalization and verification architecture, audited all machine-checked proofs and numerical artifacts, and wrote the manuscript.
+  \item \textbf{Code and Data Availability:} The complete companion artifact ships with this submission as supplementary material under the Apache-2.0 license and will be deposited in a permanent open archival repository upon publication. It includes all 7 \textsc{Lean 4} \texttt{v4.30.0} proof modules, \texttt{lake-manifest.json}, \texttt{AxiomCheck.lean}, \texttt{shield/reference\_shield.py}, the Python and Z3 verification suites, standalone regression tests, the acyclic parity verifier, and figure-generation scripts.
+  \item \textbf{AI Co-Development Disclosure:} In accordance with Springer Nature editorial transparency guidelines, the author discloses that large language model (LLM) assistants were used as co-development tools during algebraic exploration, hypothesis auditing, \textsc{Lean 4} tactic drafting, Python/Z3 script authoring, and editorial polishing. No LLM output was treated as a mathematical authority. Every formal claim and constructive witness is deterministically checked by the \textsc{Lean 4} \texttt{v4.30.0} kernel (\texttt{-DwarningAsError=true}, reverse-exhaustive \texttt{AxiomCheck.lean}, zero \texttt{sorry}, zero custom axioms) and cross-checked by independent Python and Z3 suites, with full human verification and responsibility for the manuscript.
+\end{itemize}
+
+\renewcommand{\bibfont}{\footnotesize}
+\setlength{\bibsep}{2pt plus 1pt}
+\bibliography{references}
+
+\end{document}

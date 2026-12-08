@@ -1,0 +1,84 @@
+{
+  "suite": "SelfBoundingACICBF_Z3_DualQuery_Crosscheck_v4",
+  "z3_version": "5.1.0",
+  "audits": {
+    "1_two_rate_deficit_sign_guard": {
+      "passed": true,
+      "sat_witness_h_gt_mbuf": "sat",
+      "sat_witness_active_branch": "sat",
+      "unsat_negation": "unsat"
+    },
+    "2_prop8c_damped_recharge_guard": {
+      "passed": true,
+      "cex_without_Bmax_lt_mbuf": "sat",
+      "sat_with_guard": "sat",
+      "unsat_with_guard": "unsat"
+    },
+    "3_pathwise_token_conservation": {
+      "passed": true,
+      "sat_witness_with_breach_and_caploss": "sat",
+      "unsat_negation": "unsat"
+    },
+    "4_raw_delay_tight_suffix_and_dwell": {
+      "passed": true,
+      "horizons": {
+        "tau_1": {
+          "sat_witness": "sat",
+          "unsat_suffix_violation": "unsat"
+        },
+        "tau_2": {
+          "sat_witness": "sat",
+          "unsat_suffix_violation": "unsat"
+        }
+      },
+      "sat_raw_dwell_sharp_tau1_D9": "sat",
+      "unsat_raw_dwell_tau1_D10": "unsat"
+    },
+    "5_credit_escrow_guard_and_delay_free_dwell": {
+      "passed": true,
+      "cex_without_B_ge_tau": "sat",
+      "sat_guarded": "sat",
+      "unsat_lower_bound": "unsat",
+      "unsat_zero_delay_suffix": "unsat",
+      "sat_delay_free_dwell_sharp_D0_4": "sat",
+      "unsat_delay_free_dwell_tau3_D0_5": "unsat"
+    },
+    "6_ack_tracked_variable_delay_and_v1_reserve_floor": {
+      "passed": true,
+      "sat_ack_tracked_batched_breach_and_lag0": "sat",
+      "unsat_ack_tracked_lower": "unsat",
+      "unsat_ack_tracked_suffix": "unsat",
+      "sat_var_delay_dwell_sharp_D0_4": "sat",
+      "unsat_var_delay_dwell_D0_5": "unsat",
+      "sat_v1_reserve_floor_pos": "sat",
+      "unsat_v1_reserve_floor_and_cap_coupling": "unsat"
+    },
+    "7_two_rate_rounding_and_bonferroni": {
+      "passed": true,
+      "sat_thm8d": "sat",
+      "unsat_thm8d": "unsat",
+      "cex_naive_gact_rounding": "sat",
+      "sat_thm9d_16atom_simplex": "sat",
+      "unsat_thm9d_boole_simplex": "unsat",
+      "cex_sidak_independence_refuted": "sat"
+    },
+    "8_pre_and_post_clamp_rounding_and_dwell": {
+      "passed": true,
+      "sat_preclamp_rounding": "sat",
+      "unsat_preclamp_invariant_and_suffix": "unsat",
+      "sat_postclamp_rounding": "sat",
+      "unsat_postclamp_invariant_and_suffix": "unsat",
+      "sat_perturbed_dwell_sharp_4": "sat",
+      "unsat_perturbed_dwell_exceeds_4": "unsat",
+      "cex_without_da_lt_amax_stall": "sat"
+    },
+    "9_flushed_entry_guard_three_mode_safety": {
+      "passed": true,
+      "cex_unstaged_entry_above_Bmax_crashes": "sat",
+      "cex_unflushed_p_in_gt_0_under_cap_guard": "sat",
+      "sat_flushed_4tick_delayed_epoch": "sat",
+      "unsat_flushed_4tick_delayed_epoch_breach": "unsat"
+    }
+  },
+  "all_passed": true
+}

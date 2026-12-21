@@ -1,10 +1,10 @@
 /-
 SelfBoundingACICBF/TokenBucket.lean
 ===================================
-Module 1 of 7: Self-Bounding ACI Token-Bucket Isomorphism (Theorem 1),
+Module 1 of 8: Self-Bounding ACI Token-Bucket Isomorphism (Theorem 1),
 All-Suffix Weakly-Hard Breach Envelope (Theorem 2), Deterministic Lockout
-Dwell & Right-Limit Pareto Window (Theorem 5), and Pre- and Post-Clamp IEEE-754
-Rounding Bridges (Theorems 7a, 7b, 7c).
+Dwell & Right-Limit Pareto Window (Theorem 5), and Pre- and Post-Clamp Bounded
+Rounding Perturbation Bridges (Theorems 7a, 7b, 7c; IEEE-754 Instantiation).
 -/
 
 import Mathlib.Tactic
@@ -455,12 +455,12 @@ theorem thm5_anti_chatter_and_right_limit_pareto
     exact int_le_ceil_sub_one_of_lt hlt_real
 
 
-/-! ## Theorem 7: Pre- and Post-Clamp IEEE-754 Rounding Bridge & Perturbed Dwell Bound -/
+/-! ## Theorem 7: Pre- and Post-Clamp Bounded Rounding Perturbations & Perturbed Dwell -/
 
 /--
 Shared Rounding Suffix-Cap Helper:
 Unifies the trailing-zero induction shared by Pre-Clamp (Theorem 7a, `a_hi = a_max`) and
-Post-Clamp (Theorem 7b, `a_hi = a_max + d_a`) IEEE-754 rounding bridges.
+Post-Clamp (Theorem 7b, `a_hi = a_max + d_a`) bounded rounding perturbation bridges.
 -/
 lemma rounding_suffixCap_of_bounds
     (g_aci a_tgt d_a a_hi beta_r : ℝ)
@@ -550,7 +550,7 @@ lemma rounding_suffixCap_of_bounds
         exact (mul_lt_mul_iff_right₀ hg).mp h_strict
 
 /--
-Theorem 7a (Pre-Clamp IEEE-754 Rounding Bridge):
+Theorem 7a (Pre-Clamp Bounded Rounding Bridge -- IEEE-754 Instantiation):
 Under the explicit two-sided guard `d_a < g_aci * min a_tgt (1 - a_tgt)` and pre-clamp
 rounding `a (t+1) = min a_max (a t + g_aci * (a_tgt - err t) + eta t)` with `|eta t| <= d_a`,
 the final-step rounding error `eta_{s+k-1}` cancels identically on breach ticks, preserving
@@ -608,7 +608,7 @@ theorem thm7_preclamp_rounding_bridge
 
 
 /--
-Theorem 7b (Post-Clamp IEEE-754 Rounding Bridge, Suffix Envelope & Perturbed Lockout Dwell Bound):
+Theorem 7b (Post-Clamp Bounded Rounding Bridge, Suffix Envelope & Perturbed Dwell):
 Under post-clamp rounding `a (t+1) = min a_max (a t + g_aci * (a_tgt - err t)) + eta t` with
 `|eta t| <= d_a` and the explicit two-sided + top-cap guards `d_a < g_aci * a_tgt`,
 `d_a < g_aci * (1 - a_tgt)`, and `d_a < a_max`:

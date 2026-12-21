@@ -939,6 +939,7 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
             "shield/reference_shield.py",
             "diagnostics/run_diagnostics.py",
             "diagnostics/z3_smt_crosscheck.py",
+            "scripts/benchmark_evaluation.py",
             "scripts/generate_figures.py",
             "scripts/build_arxiv_bundle.py",
             "scripts/check_paper_parity.py",
@@ -1019,6 +1020,14 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         )
         self.assertEqual(p2.returncode, 0, p2.stderr)
         self.assertTrue(json.loads(p2.stdout)["ok"])
+        p3 = subprocess.run(
+            [sys.executable, "-O", str(REPO_ROOT / "scripts/benchmark_evaluation.py"), "--ticks", "200", "--skip-multiseed", "--no-write"],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(p3.returncode, 0, p3.stderr)
+        b_out = json.loads(p3.stdout)
+        self.assertEqual(b_out["reference_shield"]["n_ticks"], 200)
+        self.assertGreater(b_out["reference_shield"]["tick_latency_us"]["median"], 0.0)
 
     def test_ci_supply_chain_and_pdf_hygiene(self) -> None:
         ci_path = REPO_ROOT / ".github" / "workflows" / "verify.yml"

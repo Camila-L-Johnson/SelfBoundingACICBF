@@ -1,7 +1,7 @@
 /-
 SelfBoundingACICBF/TwoRateIssfCbf.lean
 ======================================
-Module 3 of 7: Nonlinear Two-Rate Abel Summation & Asymmetric Backup Safety
+Module 3 of 8: Nonlinear Two-Rate Abel Summation & Asymmetric Backup Safety
 (Theorem 8a), Zero-Drift Backup Impossibility Dichotomy (Theorem 8b), and
 Reserve-Floor Closed-Loop Safe Latch & Damped Recovery (Proposition 4.1).
 -/

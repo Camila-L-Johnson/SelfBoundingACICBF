@@ -1,7 +1,7 @@
 /-
 SelfBoundingACICBF/CreditEscrowDelay.lean
 =========================================
-Module 6 of 7: First-Principles Raw Delayed Feedback (Theorem 11a),
+Module 6 of 8: First-Principles Raw Delayed Feedback (Theorem 11a),
 Kung (1994) ACK-Tracked Variable-Delay Credit-Escrow (Theorem 11b),
 Coupled Delay-Rounding Escrow (Theorem 11c), and Outbound Actuation Lag (Theorem 11d).
 -/
@@ -851,7 +851,7 @@ private lemma coupled_dwell_escape
   linarith
 
 /--
-Theorem 11c (Coupled Variable-Delay Credit-Escrow & Post-Clamp IEEE-754 Rounding):
+Theorem 11c (Coupled Variable-Delay Credit-Escrow & Post-Clamp Bounded Rounding):
 Simultaneously combines variable delay `tau_d >= 0` (`thm11b`) and post-clamp rounding
 perturbation `|eta t| <= d_a` (`thm7`) under the coupled cap `(tau_d : ℝ) * g_aci + d_a ≤ a_max`,
 strict clamp headroom `d_a < a_max`, and two-sided rounding guard `d_a < g_aci * min(a_tgt, 1 - a_tgt)`:

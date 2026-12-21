@@ -1,7 +1,7 @@
 /-
 SelfBoundingACICBF/FosterLyapunov.lean
 ======================================
-Module 4 of 7: Pathwise Token Conservation (Theorem 9a), Finite-Horizon &
+Module 4 of 8: Pathwise Token Conservation (Theorem 9a), Finite-Horizon &
 Stationary Foster-Lyapunov Exponential Lockout Bounds (Theorem 9b), and
 Constructive Cramer-Lundberg Exponent Existence via IVT (Theorem 9c).
 -/

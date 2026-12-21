@@ -1,4 +1,4 @@
-.PHONY: all verify lean shield diagnostics z3 parity test figures paper clean
+.PHONY: all verify lean shield diagnostics z3 parity test bench figures paper clean
 
 PYTHON ?= python3
 
@@ -29,6 +29,9 @@ parity:
 test:
 	$(PYTHON) -B -m unittest discover -s tests -p "test_*.py" -v
 	$(PYTHON) -B -O -m unittest discover -s tests -p "test_*.py" -v
+
+bench:
+	$(PYTHON) scripts/benchmark_evaluation.py --no-write
 
 figures:
 	$(PYTHON) -O scripts/generate_figures.py

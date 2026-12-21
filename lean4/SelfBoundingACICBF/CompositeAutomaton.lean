@@ -1,7 +1,7 @@
 /-
 SelfBoundingACICBF/CompositeAutomaton.lean
 ==========================================
-Module 5 of 7: Mode-Coupled Workspace Feasibility Separation (Theorem 10a),
+Module 5 of 8: Mode-Coupled Workspace Feasibility Separation (Theorem 10a),
 3-Mode Delayed Switching (Theorems 10b--10c), and Affine Lifting / Perturbed Staging (Theorem 10d).
 -/
 

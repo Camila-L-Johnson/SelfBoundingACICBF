@@ -269,6 +269,7 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         repo_root / "shield" / "reference_shield.py",
         repo_root / "diagnostics" / "run_diagnostics.py",
         repo_root / "diagnostics" / "z3_smt_crosscheck.py",
+        repo_root / "scripts" / "benchmark_evaluation.py",
         repo_root / "scripts" / "build_arxiv_bundle.py",
         repo_root / "scripts" / "check_paper_parity.py",
         repo_root / "tests" / "test_hardening_regressions.py",
@@ -417,6 +418,7 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         "shield/reference_shield.py",
         "diagnostics/run_diagnostics.py",
         "diagnostics/z3_smt_crosscheck.py",
+        "scripts/benchmark_evaluation.py",
         "scripts/generate_figures.py",
         "scripts/build_arxiv_bundle.py",
     ):

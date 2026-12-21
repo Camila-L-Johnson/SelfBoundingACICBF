@@ -1,7 +1,7 @@
 /-
 SelfBoundingACICBF/Witnesses.lean
 =================================
-Module 7 of 7: Named Constructive Non-Vacuity & Split Compositional Witnesses.
+Module 8 of 8: Named Constructive Non-Vacuity & Split Compositional Witnesses.
 Every witness is a named `theorem` audited fail-closed in `AxiomCheck.lean` and
 exports universally quantified trajectory-level instantiations of the domain
 theorems it certifies (zero degenerate constant-trajectory tautologies):
@@ -439,7 +439,7 @@ theorem witness_delayed_credit_escrow :
 Witness 4 (Rounding, Reserve-Floor, Multi-CBF Bonferroni & Raw Delay Witness):
 Exports universally quantified trajectory-level statements covering all remaining
 theorem families across Modules 1, 3, 4, and 6:
-1. Pre-clamp & post-clamp IEEE-754 rounding (`thm7_preclamp_rounding_bridge`,
+1. Pre-clamp & post-clamp bounded rounding perturbations (`thm7_preclamp_rounding_bridge`,
    `thm7_postclamp_and_perturbed_dwell`: `a_max = g_aci = a_tgt = 1/10, d_a = 9/1000, D_pert = 99`).
 2. Two-rate barrier rounding (`thm8d_two_rate_barrier_rounding`: `g_act = 1/5, g_bak = 1/20,
    m_buf = 21/5, d_h = 1/100 -> m_eff = 4 > 0`).

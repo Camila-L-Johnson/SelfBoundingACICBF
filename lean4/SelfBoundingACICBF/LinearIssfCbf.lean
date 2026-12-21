@@ -1,7 +1,7 @@
 /-
 SelfBoundingACICBF/LinearIssfCbf.lean
 =====================================
-Module 2 of 7: Uniform Margin-Shifted ISSf-CBF Safety via Subtraction-Free
+Module 2 of 8: Uniform Margin-Shifted ISSf-CBF Safety via Subtraction-Free
 Abel Summation (Theorem 3 + reusable suffix-envelope bridge), Discrete
 Sturmian Forward Realizability & Sharpness (Theorem 4), and Formal Failure
 Counterexamples for Bottom-Clamped ACI and Zero-Drift Backup (Theorem 6).

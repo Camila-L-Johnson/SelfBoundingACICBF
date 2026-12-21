@@ -225,6 +225,136 @@ theorem thm9b_one_step_foster_lyapunov_drift
     dsimp only [C_lock]
     nlinarith [hVb_ge, h_em_lt1]
 
+/-- Exact finite-horizon expected lockout count over binary outcome history trees `List Bool`
+    under an arbitrary history-dependent adapted miss-probability policy `p_fn : List Bool → ℝ`
+    (zero `MeasureTheory` dependency). -/
+noncomputable def expectedLockoutCountHist (p_fn : List Bool → ℝ) (B r : ℝ) :
+    ℕ → List Bool → ℝ → ℝ
+  | 0, _, _ => 0
+  | T + 1, hist, b =>
+    if 0 < b then
+      (1 - p_fn hist) * expectedLockoutCountHist p_fn B r T (false :: hist) (tokenBucketStep B r b 0) +
+        p_fn hist * expectedLockoutCountHist p_fn B r T (true :: hist) (tokenBucketStep B r b 1)
+    else
+      1 + expectedLockoutCountHist p_fn B r T (false :: hist) (tokenBucketStep B r b 0)
+
+/-- Exact finite-horizon terminal expectation `E[V_theta(b_T)]` over binary outcome history trees
+    under an arbitrary history-dependent adapted miss-probability policy `p_fn : List Bool → ℝ`. -/
+noncomputable def expectedLyapHist (p_fn : List Bool → ℝ) (B r theta : ℝ) :
+    ℕ → List Bool → ℝ → ℝ
+  | 0, _, b => lyapV B theta b
+  | T + 1, hist, b =>
+    if 0 < b then
+      (1 - p_fn hist) * expectedLyapHist p_fn B r theta T (false :: hist) (tokenBucketStep B r b 0) +
+        p_fn hist * expectedLyapHist p_fn B r theta T (true :: hist) (tokenBucketStep B r b 1)
+    else
+      expectedLyapHist p_fn B r theta T (false :: hist) (tokenBucketStep B r b 0)
+
+/-- Deterministic bucket state replay along a reversed outcome history `hist : List Bool`. -/
+noncomputable def replayBucketHist (B r b0 : ℝ) : List Bool → ℝ
+  | [] => b0
+  | e :: prev =>
+    let b := replayBucketHist B r b0 prev
+    if 0 < b then tokenBucketStep B r b (if e then 1 else 0)
+    else tokenBucketStep B r b 0
+
+/--
+Theorem 9b (Generalized Adapted History-Dependent Finite-Horizon Expected Lockout Bound):
+For ANY arbitrary history-dependent adapted miss-probability policy `p_fn : List Bool → ℝ`
+satisfying `0 ≤ p_fn hist ≤ p < r` uniformly across all past outcome histories `hist`
+(non-Markovian, regime-switching, or adversarial adaptive shifts; zero `MeasureTheory`),
+and ANY initial bucket `b0 ≤ B` and prefix history `hist0`:
+`(C_lock + C_act) * E[N_lock(T)] <= T * C_act + (V_theta(b0) - 1)`.
+At full-bucket initialization `b0 = B`, `V_theta(B) - 1 = 0`, eliminating the transient identically.
+-/
+theorem thm9b_adapted_history_expected_lockout_bound
+    (B r p theta : ℝ)
+    (hp_pos : 0 < p)
+    (hp_lt_r : p < r)
+    (hr_lt1 : r < 1)
+    (hB_ge : r ≤ B)
+    (htheta_pos : 0 < theta)
+    (hM_le1 : bernMGF p r theta ≤ 1)
+    (p_fn : List Bool → ℝ)
+    (hp_fn : ∀ hist, 0 ≤ p_fn hist ∧ p_fn hist ≤ p) :
+    let C_act := p * (Real.exp (theta * (1 - r)) - 1)
+    let C_lock := Real.exp (theta * B) * (1 - Real.exp (-theta * r))
+    ∀ T : ℕ, ∀ hist0 : List Bool, ∀ b0 : ℝ, b0 ≤ B →
+      (C_lock + C_act) * expectedLockoutCountHist p_fn B r T hist0 b0 ≤
+        (T : ℝ) * C_act + (lyapV B theta b0 - 1) ∧
+      (0 < T →
+        expectedLockoutCountHist p_fn B r T hist0 b0 / (T : ℝ) ≤
+          C_act / (C_lock + C_act) + (lyapV B theta b0 - 1) / ((T : ℝ) * (C_lock + C_act))) := by
+  intro C_act C_lock
+  have hdrift := thm9b_one_step_foster_lyapunov_drift B r p theta hp_pos hp_lt_r hr_lt1 hB_ge htheta_pos hM_le1
+  have h1r_pos : 0 < 1 - r := by linarith
+  have hC_act_pos : 0 < C_act := mul_pos hp_pos (by linarith [Real.one_lt_exp_iff.mpr (mul_pos htheta_pos h1r_pos)])
+  have hC_lock_pos : 0 < C_lock :=
+    mul_pos (Real.exp_pos _) (by linarith [Real.exp_lt_one_iff.mpr (show -theta * r < 0 by nlinarith)])
+  have hC_sum_pos : 0 < C_lock + C_act := add_pos hC_lock_pos hC_act_pos
+  have h_tree : ∀ T : ℕ, ∀ hist0 : List Bool, ∀ b0 : ℝ, b0 ≤ B →
+      1 ≤ expectedLyapHist p_fn B r theta T hist0 b0 ∧
+      expectedLyapHist p_fn B r theta T hist0 b0 +
+        (C_lock + C_act) * expectedLockoutCountHist p_fn B r T hist0 b0 ≤
+        lyapV B theta b0 + (T : ℝ) * C_act := by
+    intro T
+    induction T with
+    | zero =>
+      intro hist0 b0 hb0
+      simp only [expectedLyapHist, expectedLockoutCountHist, mul_zero, add_zero, Nat.cast_zero, zero_mul]
+      refine ⟨Real.one_le_exp (mul_nonneg (le_of_lt htheta_pos) (by linarith)), le_refl _⟩
+    | succ k ih =>
+      intro hist0 b0 hb0
+      have hb_next0 : tokenBucketStep B r b0 0 ≤ B := min_le_left _ _
+      have hb_next1 : tokenBucketStep B r b0 1 ≤ B := min_le_left _ _
+      have ih0 := ih (false :: hist0) (tokenBucketStep B r b0 0) hb_next0
+      have ih1 := ih (true :: hist0) (tokenBucketStep B r b0 1) hb_next1
+      simp only [expectedLyapHist, expectedLockoutCountHist]
+      split_ifs with hpos
+      · have hpk := hp_fn hist0
+        have hp_le1 : p_fn hist0 ≤ 1 := by linarith
+        have h1mp_nn : 0 ≤ 1 - p_fn hist0 := by linarith
+        have h_ge1 : 1 ≤ (1 - p_fn hist0) * expectedLyapHist p_fn B r theta k (false :: hist0) (tokenBucketStep B r b0 0) +
+            p_fn hist0 * expectedLyapHist p_fn B r theta k (true :: hist0) (tokenBucketStep B r b0 1) := by
+          nlinarith [ih0.1, ih1.1, h1mp_nn, hpk.1]
+        have h_comb :
+            (1 - p_fn hist0) * expectedLyapHist p_fn B r theta k (false :: hist0) (tokenBucketStep B r b0 0) +
+              p_fn hist0 * expectedLyapHist p_fn B r theta k (true :: hist0) (tokenBucketStep B r b0 1) +
+            (C_lock + C_act) *
+              ((1 - p_fn hist0) * expectedLockoutCountHist p_fn B r k (false :: hist0) (tokenBucketStep B r b0 0) +
+                p_fn hist0 * expectedLockoutCountHist p_fn B r k (true :: hist0) (tokenBucketStep B r b0 1)) ≤
+            ((1 - p_fn hist0) * lyapV B theta (tokenBucketStep B r b0 0) +
+              p_fn hist0 * lyapV B theta (tokenBucketStep B r b0 1)) + (k : ℝ) * C_act := by
+          nlinarith [ih0.2, ih1.2, h1mp_nn, hpk.1]
+        have h_step_act := hdrift.2.1 b0 (p_fn hist0) hpos hb0 hpk.1 hpk.2
+        refine ⟨h_ge1, ?_⟩
+        push_cast
+        linarith
+      · push Not at hpos
+        have h_step_lock := hdrift.2.2 b0 hpos
+        refine ⟨ih0.1, ?_⟩
+        push_cast
+        linarith [ih0.2, h_step_lock]
+  intro T hist0 b0 hb0
+  have ht := h_tree T hist0 b0 hb0
+  have h_sum : (C_lock + C_act) * expectedLockoutCountHist p_fn B r T hist0 b0 ≤
+      (T : ℝ) * C_act + (lyapV B theta b0 - 1) := by linarith [ht.1, ht.2]
+  refine ⟨h_sum, ?_⟩
+  intro hT_pos
+  have hT_real : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT_pos
+  have hden : 0 < (T : ℝ) * (C_lock + C_act) := mul_pos hT_real hC_sum_pos
+  have h1 : expectedLockoutCountHist p_fn B r T hist0 b0 / (T : ℝ) =
+      ((C_lock + C_act) * expectedLockoutCountHist p_fn B r T hist0 b0) / ((T : ℝ) * (C_lock + C_act)) := by
+    field_simp [ne_of_gt hT_real, ne_of_gt hC_sum_pos]
+  rw [h1]
+  have h2 : ((C_lock + C_act) * expectedLockoutCountHist p_fn B r T hist0 b0) / ((T : ℝ) * (C_lock + C_act)) ≤
+      ((T : ℝ) * C_act + (lyapV B theta b0 - 1)) / ((T : ℝ) * (C_lock + C_act)) :=
+    div_le_div_of_nonneg_right h_sum (le_of_lt hden)
+  have h3 : ((T : ℝ) * C_act + (lyapV B theta b0 - 1)) / ((T : ℝ) * (C_lock + C_act)) =
+      C_act / (C_lock + C_act) + (lyapV B theta b0 - 1) / ((T : ℝ) * (C_lock + C_act)) := by
+    field_simp [ne_of_gt hT_real, ne_of_gt hC_sum_pos]
+  linarith
+
 /-- Exact finite-horizon expected lockout count on the binary branching tree with state-dependent `p_fn`. -/
 noncomputable def expectedLockoutCount (p_fn : ℕ → ℝ → ℝ) (B r : ℝ) : ℕ → ℝ → ℝ
   | 0, _ => 0
@@ -245,11 +375,38 @@ noncomputable def expectedLyap (p_fn : ℕ → ℝ → ℝ) (B r theta : ℝ) : 
     else
       expectedLyap p_fn B r theta T (tokenBucketStep B r b 0)
 
+private lemma expectedLockoutCount_eq_hist
+    (p_fn : ℕ → ℝ → ℝ) (B r b_init : ℝ) (T0 : ℕ) :
+    let p_hist : List Bool → ℝ := fun hist => p_fn (T0 - 1 - hist.length) (replayBucketHist B r b_init hist)
+    ∀ T : ℕ, ∀ hist : List Bool, T + hist.length = T0 →
+      expectedLockoutCount p_fn B r T (replayBucketHist B r b_init hist) =
+        expectedLockoutCountHist p_hist B r T hist (replayBucketHist B r b_init hist) := by
+  intro p_hist T
+  induction T with
+  | zero => intro _ _; rfl
+  | succ k ih =>
+    intro hist hlen
+    have hidx : T0 - 1 - hist.length = k := by omega
+    simp only [expectedLockoutCount, expectedLockoutCountHist]
+    split_ifs with hpos
+    · have hp_eq : p_hist hist = p_fn k (replayBucketHist B r b_init hist) := by
+        dsimp only [p_hist]; rw [hidx]
+      have h0 : replayBucketHist B r b_init (false :: hist) =
+          tokenBucketStep B r (replayBucketHist B r b_init hist) 0 := by
+        simp [replayBucketHist, hpos]
+      have h1 : replayBucketHist B r b_init (true :: hist) =
+          tokenBucketStep B r (replayBucketHist B r b_init hist) 1 := by
+        simp [replayBucketHist, hpos]
+      rw [hp_eq, ← h0, ← h1, ih (false :: hist) (by simp; omega), ih (true :: hist) (by simp; omega)]
+    · have h0 : replayBucketHist B r b_init (false :: hist) =
+          tokenBucketStep B r (replayBucketHist B r b_init hist) 0 := by
+        simp [replayBucketHist, hpos]
+      rw [← h0, ih (false :: hist) (by simp; omega)]
+
 /--
 Theorem 9b (Part 2 -- Constructive Finite-Horizon Expected Lockout Bound):
-For ANY time-varying bucket-Markov miss probability `0 <= p_fn t b <= p < r` and
-initial bucket `b_0 <= B`, the exact expected lockout count over `T` steps satisfies
-`(C_lock + C_act) * E[N_lock(T)] <= T * C_act + (V_theta(b_0) - 1)`.
+Direct specialization of `thm9b_adapted_history_expected_lockout_bound` to time-varying
+bucket-Markov miss probabilities `0 <= p_fn t b <= p < r`.
 Notice that at full-bucket initialization `b_0 = B`, `V_theta(B) - 1 = 0`, so the transient
 vanishes identically for every `T >= 1`!
 -/
@@ -271,77 +428,14 @@ theorem thm9b_finite_horizon_expected_lockout_bound
       (0 < T →
         expectedLockoutCount p_fn B r T b0 / (T : ℝ) ≤
           C_act / (C_lock + C_act) + (lyapV B theta b0 - 1) / ((T : ℝ) * (C_lock + C_act))) := by
-  intro C_act C_lock
-  have hdrift := thm9b_one_step_foster_lyapunov_drift B r p theta hp_pos hp_lt_r hr_lt1 hB_ge htheta_pos hM_le1
-  have h1r_pos : 0 < 1 - r := by linarith
-  have hC_act_pos : 0 < C_act := mul_pos hp_pos (by linarith [Real.one_lt_exp_iff.mpr (mul_pos htheta_pos h1r_pos)])
-  have hC_lock_pos : 0 < C_lock :=
-    mul_pos (Real.exp_pos _) (by linarith [Real.exp_lt_one_iff.mpr (show -theta * r < 0 by nlinarith)])
-  have hC_sum_pos : 0 < C_lock + C_act := add_pos hC_lock_pos hC_act_pos
-  -- Prove stronger inductive invariant preserving `E[V(b_T)]`:
-  -- `expectedLyap T b0 + (C_lock + C_act) * expectedLockoutCount T b0 <= lyapV b0 + T * C_act`
-  -- AND `1 <= expectedLyap T b0` (since every reachable state satisfies `b <= B -> lyapV b >= 1`)!
-  have h_tree : ∀ T : ℕ, ∀ b0 : ℝ, b0 ≤ B →
-      1 ≤ expectedLyap p_fn B r theta T b0 ∧
-      expectedLyap p_fn B r theta T b0 + (C_lock + C_act) * expectedLockoutCount p_fn B r T b0 ≤
-        lyapV B theta b0 + (T : ℝ) * C_act := by
-    intro T
-    induction T with
-    | zero =>
-      intro b0 hb0
-      simp only [expectedLyap, expectedLockoutCount, mul_zero, add_zero, Nat.cast_zero, zero_mul]
-      refine ⟨Real.one_le_exp (mul_nonneg (le_of_lt htheta_pos) (by linarith)), le_refl _⟩
-    | succ k ih =>
-      intro b0 hb0
-      have hb_next0 : tokenBucketStep B r b0 0 ≤ B := min_le_left _ _
-      have hb_next1 : tokenBucketStep B r b0 1 ≤ B := min_le_left _ _
-      have ih0 := ih (tokenBucketStep B r b0 0) hb_next0
-      have ih1 := ih (tokenBucketStep B r b0 1) hb_next1
-      simp only [expectedLyap, expectedLockoutCount]
-      split_ifs with hpos
-      · have hpk := hp_fn k b0
-        have hp_le1 : p_fn k b0 ≤ 1 := by linarith
-        have h1mp_nn : 0 ≤ 1 - p_fn k b0 := by linarith
-        have h_ge1 : 1 ≤ (1 - p_fn k b0) * expectedLyap p_fn B r theta k (tokenBucketStep B r b0 0) +
-            p_fn k b0 * expectedLyap p_fn B r theta k (tokenBucketStep B r b0 1) := by
-          nlinarith [ih0.1, ih1.1, h1mp_nn, hpk.1]
-        have h_comb :
-            (1 - p_fn k b0) * expectedLyap p_fn B r theta k (tokenBucketStep B r b0 0) +
-              p_fn k b0 * expectedLyap p_fn B r theta k (tokenBucketStep B r b0 1) +
-            (C_lock + C_act) *
-              ((1 - p_fn k b0) * expectedLockoutCount p_fn B r k (tokenBucketStep B r b0 0) +
-                p_fn k b0 * expectedLockoutCount p_fn B r k (tokenBucketStep B r b0 1)) ≤
-            ((1 - p_fn k b0) * lyapV B theta (tokenBucketStep B r b0 0) +
-              p_fn k b0 * lyapV B theta (tokenBucketStep B r b0 1)) + (k : ℝ) * C_act := by
-          nlinarith [ih0.2, ih1.2, h1mp_nn, hpk.1]
-        have h_step_act := hdrift.2.1 b0 (p_fn k b0) hpos hb0 hpk.1 hpk.2
-        refine ⟨h_ge1, ?_⟩
-        push_cast
-        linarith
-      · push Not at hpos
-        have h_step_lock := hdrift.2.2 b0 hpos
-        refine ⟨ih0.1, ?_⟩
-        push_cast
-        linarith [ih0.2, h_step_lock]
-  intro T b0 hb0
-  have ht := h_tree T b0 hb0
-  have h_sum : (C_lock + C_act) * expectedLockoutCount p_fn B r T b0 ≤
-      (T : ℝ) * C_act + (lyapV B theta b0 - 1) := by linarith [ht.1, ht.2]
-  refine ⟨h_sum, ?_⟩
-  intro hT_pos
-  have hT_real : (0 : ℝ) < (T : ℝ) := Nat.cast_pos.mpr hT_pos
-  have hden : 0 < (T : ℝ) * (C_lock + C_act) := mul_pos hT_real hC_sum_pos
-  have h1 : expectedLockoutCount p_fn B r T b0 / (T : ℝ) =
-      ((C_lock + C_act) * expectedLockoutCount p_fn B r T b0) / ((T : ℝ) * (C_lock + C_act)) := by
-    field_simp [ne_of_gt hT_real, ne_of_gt hC_sum_pos]
-  rw [h1]
-  have h2 : ((C_lock + C_act) * expectedLockoutCount p_fn B r T b0) / ((T : ℝ) * (C_lock + C_act)) ≤
-      ((T : ℝ) * C_act + (lyapV B theta b0 - 1)) / ((T : ℝ) * (C_lock + C_act)) :=
-    div_le_div_of_nonneg_right h_sum (le_of_lt hden)
-  have h3 : ((T : ℝ) * C_act + (lyapV B theta b0 - 1)) / ((T : ℝ) * (C_lock + C_act)) =
-      C_act / (C_lock + C_act) + (lyapV B theta b0 - 1) / ((T : ℝ) * (C_lock + C_act)) := by
-    field_simp [ne_of_gt hT_real, ne_of_gt hC_sum_pos]
-  linarith
+  intro C_act C_lock T b0 hb0
+  let p_hist : List Bool → ℝ := fun hist => p_fn (T - 1 - hist.length) (replayBucketHist B r b0 hist)
+  have hgen := thm9b_adapted_history_expected_lockout_bound B r p theta hp_pos hp_lt_r hr_lt1
+    hB_ge htheta_pos hM_le1 p_hist (fun hist => hp_fn _ _) T [] b0 hb0
+  have heq := expectedLockoutCount_eq_hist p_fn B r b0 T T [] (by simp)
+  dsimp only [replayBucketHist] at heq
+  rw [heq]
+  exact hgen
 
 /--
 Theorem 9b (Part 3 -- Stationary Exponential Lockout Cap):

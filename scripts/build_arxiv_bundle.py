@@ -150,6 +150,12 @@ def convert_to_article_tex(sn_tex: str) -> str:
     out = out.replace(r"\theoremstyle{thmstyletwo}", r"\theoremstyle{remark}")
     out = out.replace(r"\theoremstyle{thmstylethree}", r"\theoremstyle{definition}")
 
+    # Normalize venue-specific editorial disclosure wording for the arXiv preprint
+    out = out.replace(
+        "In accordance with Springer Nature editorial transparency guidelines",
+        "In accordance with academic editorial transparency guidelines",
+    )
+
     # Remove unused Springer macros if any remain in comments/metadata
     _ = (abs_full, kw_full, pacs_full)
     if not all(ord(ch) < 128 for ch in out):

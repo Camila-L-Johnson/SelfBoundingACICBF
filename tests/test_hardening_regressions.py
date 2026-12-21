@@ -41,7 +41,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 
 import check_paper_parity as cpp  # noqa: E402
 import run_diagnostics as rd  # noqa: E402
-from shield.reference_shield import SelfBoundingShield, compute_safe_envelope  # noqa: E402
+from shield.reference_shield import SelfBoundingShield, _phi_uniform, compute_safe_envelope  # noqa: E402
 
 
 class TestShieldHardening(unittest.TestCase):
@@ -257,8 +257,8 @@ class TestShieldHardening(unittest.TestCase):
         )
         self.assertIsNone(ev_fl.K_stage)
         self.assertGreater(ev_fl.min_m_buf, 4.39)
-        # At a_tgt=0.1, g_aci=0.1, d_a=0.009, worst-case drift-headroom threshold is a_live = 0.01:
-        # p_bar_sum = 0.05 >= 0.01 MUST be False, while p_bar_sum = 0.005 < 0.01 MUST be True.
+        # Zero-delay Theorem 5.2/Cor 5.1 drift headroom requires tau_d == 0 and d_a == 0;
+        # perturbed d_a > 0 disables bonferroni_drift_headroom and bonferroni_delayed_b_eff_headroom.
         ev_rnd_bad = compute_safe_envelope(
             g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 10),
             a_max=Fraction(1, 10), g_aci=Fraction(1, 10), m_buf=5,
@@ -267,12 +267,21 @@ class TestShieldHardening(unittest.TestCase):
         self.assertEqual(ev_rnd_bad.D_pert, 99)
         self.assertAlmostEqual(ev_rnd_bad.m_eff or 0.0, 4.8, places=12)
         self.assertFalse(ev_rnd_bad.bonferroni_drift_headroom)
+        self.assertFalse(ev_rnd_bad.bonferroni_delayed_b_eff_headroom)
         ev_rnd_ok = compute_safe_envelope(
             g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 10),
             a_max=Fraction(1, 10), g_aci=Fraction(1, 10), m_buf=5,
-            d_a=Fraction(9, 1000), d_h=Fraction(1, 100), p_bar_sum=Fraction(1, 200),
+            d_a=0, d_h=Fraction(1, 100), p_bar_sum=Fraction(1, 20),
         )
         self.assertTrue(ev_rnd_ok.bonferroni_drift_headroom)
+        self.assertFalse(ev_rnd_ok.bonferroni_delayed_b_eff_headroom)
+        ev_rnd_del = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 250), tau_d=2,
+            m_buf=5, d_a=0, p_bar_sum=Fraction(1, 50),
+        )
+        self.assertFalse(ev_rnd_del.bonferroni_drift_headroom)
+        self.assertTrue(ev_rnd_del.bonferroni_delayed_b_eff_headroom)
 
     def test_damped_authority_o1_near_floor_and_upper_cap(self) -> None:
         # (a) Near-floor subnormal/tiny positive raw_f MUST finish in O(1) without ULP loop hang
@@ -316,18 +325,25 @@ class TestShieldHardening(unittest.TestCase):
         self.assertGreaterEqual(sh.damped_authority(Fraction(1, 4)), 0.0)
 
     def test_envelope_rounding_and_precision(self) -> None:
-        # bdp_headroom_strict & k_tol conservative under d_a > 0, plus on_ack eta forwarding
-        # g_aci=1/100, a_tgt=1/20 => g_aci*a_tgt = 5e-4; a_max - tau_d*g_aci = 5e-4
-        ev_bdp_bad = compute_safe_envelope(
+        # bdp_headroom_strict aligns with thm11c exact threshold a_max - tau_d*g_aci > d_a;
+        # bdp_headroom_2da tracks the > 2*d_a operational margin.
+        ev_bdp_mid = compute_safe_envelope(
             g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
             a_max=Fraction(105, 10000), g_aci=Fraction(1, 100), tau_d=1, d_a=Fraction(3, 10000),
         )
-        self.assertFalse(ev_bdp_bad.bdp_headroom_strict)
+        self.assertTrue(ev_bdp_mid.bdp_headroom_strict)
+        self.assertFalse(ev_bdp_mid.bdp_headroom_2da)
+        ev_bdp_eq0 = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 100), g_aci=Fraction(1, 100), tau_d=1, d_a=0,
+        )
+        self.assertFalse(ev_bdp_eq0.bdp_headroom_strict)
         ev_bdp_ok = compute_safe_envelope(
             g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
             a_max=Fraction(105, 10000), g_aci=Fraction(1, 100), tau_d=1, d_a=Fraction(2, 10000),
         )
         self.assertTrue(ev_bdp_ok.bdp_headroom_strict)
+        self.assertTrue(ev_bdp_ok.bdp_headroom_2da)
         ev_ktol_0 = compute_safe_envelope(
             g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
             a_max=Fraction(1, 50), g_aci=Fraction(1, 150), d_a=0,
@@ -410,16 +426,41 @@ class TestShieldHardening(unittest.TestCase):
                 g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(21, 5),
                 d_h=Fraction(1, 2),
             )
-        # Combined (tau_d > 0, d_a > 0) lies outside individually mechanized Lean theorems -> UserWarning
+        # Combined (tau_d > 0, d_a > 0) certified by thm11c_coupled_delay_rounding_escrow -> advisory UserWarning
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             sh_comb = SelfBoundingShield(
-                a_max=Fraction(1, 25), g_aci=Fraction(1, 50), a_tgt=Fraction(1, 2),
-                tau_d=1, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=5,
-                d_a=Fraction(1, 1000),
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 250), a_tgt=Fraction(1, 20),
+                tau_d=2, g_act=Fraction(1, 5), g_bak=Fraction(1, 20), m_buf=Fraction(9, 2),
+                d_a=Fraction(1, 10000),
             )
-            self.assertEqual(sh_comb.tau_d, 1)
-        self.assertTrue(any("outside individually mechanized" in str(w.message) for w in caught))
+            self.assertEqual(sh_comb.tau_d, 2)
+        self.assertTrue(any("thm11c_coupled_delay_rounding_escrow" in str(w.message) for w in caught))
+        # Multi-tick coupled (tau_d=2, d_a=1/10000) simulation verifying delay-free D_pert <= 39 under eta = -d_a
+        pending: list[tuple[int, int]] = []
+        cur_dwell = 0
+        max_dwell = 0
+        lower_bound = -Fraction(1, 250) * (1 - Fraction(1, 20)) - Fraction(1, 10000)
+        for t in range(120):
+            mode_t, act_t = sh_comb.step_dispatch(h_val=Fraction(9, 2), simplex_feasible=False)
+            self.assertEqual(mode_t, "aci")
+            if act_t == 1:
+                cur_dwell = 0
+                pending.append((t + 2, 1))
+            else:
+                cur_dwell += 1
+                max_dwell = max(max_dwell, cur_dwell)
+            due = [e for (due_t, e) in pending if due_t == t]
+            pending = [(due_t, e) for (due_t, e) in pending if due_t > t]
+            sh_comb.settle_tick(
+                ack_count=len(due),
+                breach_count=sum(due),
+                eta=-Fraction(1, 10000),
+            )
+            self.assertFalse(sh_comb.lag_fault)
+            self.assertGreater(sh_comb.e_obs_exact, lower_bound)
+        self.assertGreater(max_dwell, 0)
+        self.assertLessEqual(max_dwell, 39)
 
     def test_dh_damped_authority_unabsorbable_zero_drift_and_staging_deadlock_guards(self) -> None:
         # Unabsorbable (g_bak == 0, d_h > 0) must be rejected by compute_safe_envelope & SelfBoundingShield
@@ -453,6 +494,442 @@ class TestShieldHardening(unittest.TestCase):
                 h_handoff=Fraction(21, 5),
             )
 
+    def test_v102_phi_uniform_knee_guards_and_exact_envelope_fields(self) -> None:
+        # Theorem 4.1 knee guard rejects M*(1-a_tgt) > beta and (tight mode) beta >= (M+1)*(1-a_tgt)
+        with self.assertRaises(ValueError):
+            _phi_uniform(Fraction(1, 5), Fraction(1, 20), Fraction(1, 2), 1)
+        with self.assertRaises(ValueError):
+            _phi_uniform(Fraction(1, 5), Fraction(1, 20), Fraction(5, 2), 1, require_tight_knee=True)
+        val_ok = _phi_uniform(Fraction(1, 5), Fraction(1, 20), Fraction(1, 2), 0, require_tight_knee=True)
+        self.assertGreater(val_ok, 0.0)
+
+        ev = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), m_buf=Fraction(21, 5),
+            d_h=Fraction(1, 40),
+        )
+        self.assertIsInstance(ev.a_eff_exact, Fraction)
+        self.assertIsInstance(ev.beta_exact, Fraction)
+        self.assertEqual(ev.a_eff_exact, Fraction(1, 20))
+        self.assertEqual(ev.beta_exact, Fraction(79, 20))
+        self.assertIsNotNone(ev.h_ho_upper)
+        self.assertIsNotNone(ev.h_handoff_min)
+        self.assertIsNotNone(ev.static_two_rate_m_buf)
+        self.assertTrue(ev.coupled_delay_rounding_ok)
+        self.assertEqual(ev.D_delayed_pert, ev.D_pert)
+
+    def test_v102_barrier_rounding_staging_deadlock_closure(self) -> None:
+        # In the strip h_ho + d_h/g_bak < m_buf <= h_ho + 2*d_h/g_bak:
+        # d_h=0.025, g_bak=0.05 => d_h/g_bak=0.50, m_buf=4.2 => m_eff=3.70, h_ho~3.390123 < m_eff < min_m_buf~3.890123.
+        # Default h_handoff MUST resolve to h_ho_upper (< m_eff) so staging enters aci within K_stage ticks.
+        ev = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+            m_buf=Fraction(21, 5), d_h=Fraction(1, 40),
+        )
+        self.assertIsNotNone(ev.K_stage)
+        self.assertIsNotNone(ev.h_ho_upper)
+        self.assertLess(ev.h_ho_upper or 0.0, ev.m_eff or 0.0)
+
+        sh = SelfBoundingShield(
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1,
+            m_buf=Fraction(21, 5), d_h=Fraction(1, 40),
+        )
+        self.assertLess(sh.h_handoff, float(ev.m_eff or 0.0))
+
+        # Start from simplex -> staging at h=0 and simulate worst-case -d_h per tick
+        sh.step_dispatch(h_val=0, simplex_feasible=True)
+        sh.settle_tick(ack_count=0, breach_count=0)
+        h_cur = Fraction(0, 1)
+        entered_aci_tick = None
+        for t in range(1, (ev.K_stage or 0) + 5):
+            mode, act = sh.step_dispatch(h_val=h_cur, simplex_feasible=False)
+            sh.settle_tick(ack_count=act, breach_count=0)
+            if mode == "aci":
+                entered_aci_tick = t
+                break
+            h_cur = Fraction(19, 20) * h_cur + Fraction(1, 20) * Fraction(21, 5) - Fraction(1, 40)
+        self.assertIsNotNone(entered_aci_tick, "Staging deadlocked instead of reaching aci")
+        self.assertLessEqual(entered_aci_tick or 999, (ev.K_stage or 0) + 1)
+
+        # Explicit certified h_handoff=3.50 (h_ho < 3.50 < m_eff=3.70) MUST succeed
+        sh_exp = SelfBoundingShield(
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1,
+            m_buf=Fraction(21, 5), d_h=Fraction(1, 40), h_handoff=Fraction(7, 2),
+        )
+        self.assertAlmostEqual(sh_exp.h_handoff, 3.5, places=12)
+
+        # Explicit h_handoff >= m_eff=3.70 MUST raise ValueError (prevents staging deadlock)
+        for bad_ho in (Fraction(37, 10), Fraction(389, 100)):
+            with self.assertRaises(ValueError):
+                SelfBoundingShield(
+                    a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                    g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1,
+                    m_buf=Fraction(21, 5), d_h=Fraction(1, 40), h_handoff=bad_ho,
+                )
+
+    def test_v102_bonferroni_bucket_size_and_ieee754_decimal_intent_drift(self) -> None:
+        # Theorem 5.2/5.3 requires a_tgt <= B_eff and 0 < p_bar_sum < a_live
+        ev_small_b = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 1000), g_aci=Fraction(1, 1), p_bar_sum=Fraction(1, 100),
+        )
+        self.assertFalse(ev_small_b.bonferroni_drift_headroom)
+        ev_zero_p = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 25), g_aci=Fraction(1, 25), p_bar_sum=0,
+        )
+        self.assertFalse(ev_zero_p.bonferroni_drift_headroom)
+
+        # Float64 decimal-intent drift: binary64 0.03 < binary64 0.1 * 0.3, while decimal 0.03 == 0.1 * 0.3
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ev_drift = compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.3, a_max=0.2, g_aci=0.1, d_a=0.03,
+            )
+        self.assertTrue(ev_drift.ieee754_boundary_drift)
+        self.assertTrue(any("IEEE-754 binary64 boundary drift" in str(w.message) for w in caught))
+
+        with self.assertRaises(ValueError):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.3, a_max=0.2, g_aci=0.1, d_a=0.03,
+                reject_float_boundary_drift=True,
+            )
+
+        # SelfBoundingShield forwards raw float types so decimal-intent drift is caught at construction
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=0.2, g_aci=0.1, a_tgt=0.3, g_act=0.2, g_bak=0.05, m_buf=20.0, d_a=0.03,
+                reject_float_boundary_drift=True,
+            )
+
+        # Non-vacuous Bonferroni decimal-intent drift (tau_d=0, d_a=0):
+        # binary64 0.5 / 0.7 >= 0.7142857142857143 (starts True), while decimal 0.5 / 0.7 = 5/7 < 0.7142857142857143.
+        with warnings.catch_warnings(record=True) as caught_bonf:
+            warnings.simplefilter("always")
+            ev_bonf_drift = compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.7142857142857143, a_max=0.5, g_aci=0.7,
+                p_bar_sum=0.05,
+            )
+        self.assertFalse(ev_bonf_drift.bonferroni_drift_headroom)
+        self.assertTrue(ev_bonf_drift.ieee754_boundary_drift)
+        self.assertTrue(any("bonferroni_drift_headroom_decimal_intent" in str(w.message) for w in caught_bonf))
+        with self.assertRaisesRegex(ValueError, "bonferroni_drift_headroom_decimal_intent"):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.7142857142857143, a_max=0.5, g_aci=0.7,
+                p_bar_sum=0.05, reject_float_boundary_drift=True,
+            )
+
+        # Prop 4.1 decimal-intent drift: 0.3 + 0.7 == 1.0 in decimal, < 1.0 in binary64
+        with warnings.catch_warnings(record=True) as caught_p41:
+            warnings.simplefilter("always")
+            ev_p41 = compute_safe_envelope(
+                g_act=0.2, g_bak=0.0, a_tgt=0.05, a_max=0.02, g_aci=0.01,
+                B_max=0.3, m_buf=1.0, h_floor=0.7,
+            )
+        self.assertIsNone(ev_p41.v1_h_gate)
+        self.assertTrue(ev_p41.ieee754_boundary_drift)
+        self.assertTrue(any("prop41_reserve_floor_decimal_intent" in str(w.message) for w in caught_p41))
+        with self.assertRaisesRegex(ValueError, "prop41_reserve_floor_decimal_intent"):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.0, a_tgt=0.05, a_max=0.02, g_aci=0.01,
+                B_max=0.3, m_buf=1.0, h_floor=0.7, reject_float_boundary_drift=True,
+            )
+
+        # bdp_headroom_strict decimal-intent drift: 0.9 - 3*0.3 == 0 in decimal, > 0 in binary64
+        with warnings.catch_warnings(record=True):
+            warnings.simplefilter("always")
+            ev_bdp_strict_d = compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.5, a_max=0.9, g_aci=0.3, tau_d=3, d_a=0.0,
+            )
+        self.assertFalse(ev_bdp_strict_d.bdp_headroom_strict)
+        self.assertTrue(ev_bdp_strict_d.ieee754_boundary_drift)
+        with self.assertRaisesRegex(ValueError, "bdp_headroom_strict_decimal_intent"):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.5, a_max=0.9, g_aci=0.3, tau_d=3, d_a=0.0,
+                reject_float_boundary_drift=True,
+            )
+
+        # bdp_headroom_2da decimal-intent drift: 0.14 - 0.1 == 2*0.02 in decimal
+        with warnings.catch_warnings(record=True):
+            warnings.simplefilter("always")
+            ev_bdp_d = compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.5, a_max=0.14, g_aci=0.1, tau_d=1, d_a=0.02,
+            )
+        self.assertTrue(ev_bdp_d.bdp_headroom_strict)
+        self.assertFalse(ev_bdp_d.bdp_headroom_2da)
+        self.assertTrue(ev_bdp_d.ieee754_boundary_drift)
+        with self.assertRaisesRegex(ValueError, "bdp_headroom_2da_decimal_intent"):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.5, a_max=0.14, g_aci=0.1, tau_d=1, d_a=0.02,
+                reject_float_boundary_drift=True,
+            )
+
+        # k_tol_eff and M_knee integer-boundary decimal-intent drift
+        with self.assertRaisesRegex(ValueError, "k_tol_eff_decimal_intent"):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.05, a_max=0.057, g_aci=0.02,
+                reject_float_boundary_drift=True,
+            )
+        with self.assertRaisesRegex(ValueError, "M_knee_decimal_intent"):
+            compute_safe_envelope(
+                g_act=0.2, g_bak=0.05, a_tgt=0.05, a_max=0.019, g_aci=0.02,
+                reject_float_boundary_drift=True,
+            )
+
+        # Explicit h_handoff >= m_eff decimal-intent drift in SelfBoundingShield
+        with self.assertRaisesRegex(ValueError, "h_handoff >= m_eff"):
+            SelfBoundingShield(
+                a_max=0.02, g_aci=0.01, a_tgt=0.05, g_act=0.2, g_bak=0.1,
+                B_max=0.01, m_buf=0.4, d_h=0.01, h_handoff=0.3,
+                reject_float_boundary_drift=True,
+            )
+
+    def test_v102_coupled_delay_rounding_strict_cap_and_zero_drift_lockout(self) -> None:
+        # Exact equality tau_d*g_aci + d_a == a_max with d_a < g_aci*min(a_tgt, 1-a_tgt) MUST hit coupled cap
+        # g_aci=1/50, a_tgt=1/2 => g_aci*a_tgt = 1/100; pick d_a=1/200 < 1/100 and a_max = 1/50 + 1/200 = 5/200
+        with self.assertRaisesRegex(ValueError, "Strict coupled delay-rounding cap guard violated"):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 5), a_tgt=Fraction(1, 2),
+                a_max=Fraction(5, 200), g_aci=Fraction(1, 50), tau_d=1, d_a=Fraction(1, 200),
+            )
+        with self.assertRaisesRegex(ValueError, "Strict coupled delay-rounding cap guard violated"):
+            SelfBoundingShield(
+                a_max=Fraction(5, 200), g_aci=Fraction(1, 50), a_tgt=Fraction(1, 2),
+                tau_d=1, g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=5, d_a=Fraction(1, 200),
+            )
+
+        # Strictly below equality succeeds (a_max = 6/200 > 5/200) and computes D_delayed_pert > D_pert
+        ev_del = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 5), a_tgt=Fraction(1, 2),
+            a_max=Fraction(6, 200), g_aci=Fraction(1, 50), tau_d=1, d_a=Fraction(1, 200),
+        )
+        self.assertTrue(ev_del.coupled_delay_rounding_ok)
+        self.assertGreater(ev_del.D_delayed_pert, ev_del.D_pert)
+
+        # Zero-drift (g_bak == 0) with g_act*(m_buf - h_floor) < B_max blocks unbounded ACI dispatch by default
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 25), g_aci=Fraction(1, 25), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=0, B_max=1, m_buf=2,
+                allow_unbounded_zero_drift_aci="yes",  # type: ignore[arg-type]
+            )
+        sh_zd = SelfBoundingShield(
+            a_max=Fraction(1, 25), g_aci=Fraction(1, 25), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=0, B_max=1, m_buf=2,
+        )
+        self.assertFalse(sh_zd.allow_unbounded_zero_drift_aci)
+        with self.assertRaises(AttributeError):
+            sh_zd.allow_unbounded_zero_drift_aci = True  # type: ignore[misc]
+        self.assertEqual(sh_zd.step_dispatch(h_val=2, simplex_feasible=False), ("staging", 0))
+        sh_zd.settle_tick(ack_count=0, breach_count=0)
+        self.assertGreater(sh_zd.damped_authority(2), 0.0)
+
+        # Explicit opt-in allows finite-horizon zero-drift ACI dispatch
+        sh_zd_opt = SelfBoundingShield(
+            a_max=Fraction(1, 25), g_aci=Fraction(1, 25), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=0, B_max=1, m_buf=2,
+            allow_unbounded_zero_drift_aci=True,
+        )
+        self.assertTrue(sh_zd_opt.allow_unbounded_zero_drift_aci)
+        self.assertEqual(sh_zd_opt.step_dispatch(h_val=2, simplex_feasible=False), ("aci", 1))
+        sh_zd_opt.settle_tick(ack_count=1, breach_count=0)
+
+    def test_v102_actuation_lag_reserve_shift_and_float64_kstage_guards(self) -> None:
+        # Reject invalid tau_act types and h_floor_eff > m_buf
+        for bad_tau in (-1, True, 1.5):
+            with self.assertRaises(ValueError):
+                compute_safe_envelope(
+                    g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                    a_max=Fraction(1, 50), g_aci=Fraction(1, 150), tau_act=bad_tau,  # type: ignore[arg-type]
+                )
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=2,
+                h_floor=Fraction(1, 2), tau_act=2,
+            )
+
+        # Reject tau_act > 0 with tau_d < tau_act on SelfBoundingShield (fail closed)
+        for bad_td in (0, 1):
+            with self.assertRaisesRegex(ValueError, "requires tau_d >= tau_act"):
+                SelfBoundingShield(
+                    a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                    tau_d=bad_td, g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=10,
+                    h_floor=Fraction(1, 4), tau_act=2,
+                )
+
+        # tau_act=2 distinguishes h_floor_shutdown (+2*(B_max+d_h)) vs h_floor_reactive (+3*(B_max+d_h))
+        ev0 = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+            m_buf=10, h_floor=Fraction(1, 4), d_h=Fraction(1, 20), tau_act=0,
+        )
+        ev2 = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+            m_buf=10, h_floor=Fraction(1, 4), d_h=Fraction(1, 20), tau_act=2,
+        )
+        shift_shutdown = 2.0 * (1.0 + 0.05)
+        shift_reactive = 3.0 * (1.0 + 0.05)
+        self.assertAlmostEqual(ev2.h_floor_shutdown - ev0.h_floor_shutdown, shift_shutdown, places=12)
+        self.assertAlmostEqual(ev2.h_floor_reactive - ev0.h_floor_reactive, shift_reactive, places=12)
+        self.assertAlmostEqual(ev2.h_floor_eff - ev0.h_floor_eff, shift_reactive, places=12)
+        self.assertAlmostEqual(ev2.min_m_buf - ev0.min_m_buf, shift_reactive, places=10)
+        self.assertAlmostEqual(ev2.static_m_buf - ev0.static_m_buf, shift_reactive, places=10)
+        self.assertEqual(ev2.tau_act, 2)
+
+        sh_lag = SelfBoundingShield(
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+            tau_d=2, g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1,
+            m_buf=10, h_floor=Fraction(1, 4), d_h=Fraction(1, 20), tau_act=2,
+        )
+        self.assertAlmostEqual(sh_lag.h_floor_raw, 0.25, places=12)
+        self.assertAlmostEqual(sh_lag.h_floor_shutdown, 0.25 + shift_shutdown, places=12)
+        self.assertAlmostEqual(sh_lag.h_floor_reactive, 0.25 + shift_reactive, places=12)
+        self.assertAlmostEqual(sh_lag.h_floor, 0.25 + shift_reactive, places=12)
+        self.assertEqual(sh_lag.tau_act, 2)
+        # Barrier below h_floor_reactive=3.40 (even above shutdown=2.35) fails closed to ("staging", 0)
+        self.assertEqual(sh_lag.step_dispatch(h_val=Fraction(5, 2), simplex_feasible=False), ("staging", 0))
+        sh_lag.settle_tick(ack_count=0, breach_count=0)
+
+        # Reactive crossing scenario (tau_act=2, h_floor=0, h=2.01) MUST NOT breach h < 0 or crash
+        sh_react = SelfBoundingShield(
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 250), a_tgt=Fraction(1, 20),
+            tau_d=2, g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1,
+            m_buf=9, h_floor=0, d_h=0, tau_act=2,
+        )
+        self.assertAlmostEqual(sh_react.h_floor_shutdown, 2.0, places=12)
+        self.assertAlmostEqual(sh_react.h_floor_reactive, 3.0, places=12)
+        # Dispatch 2 ticks in aci so 2 outbound commands are in flight, then drop h to 2.01
+        cmd_q: list[int] = []
+        for _ in range(2):
+            m_r, c_r = sh_react.step_dispatch(h_val=Fraction(9, 1), simplex_feasible=False)
+            self.assertEqual((m_r, c_r), ("aci", 1))
+            sh_react.settle_tick(ack_count=0, breach_count=0)
+            cmd_q.append(c_r)
+        h_react = Fraction(201, 100)
+        min_h_react = h_react
+        for _ in range(10):
+            m_r, c_r = sh_react.step_dispatch(h_val=h_react, simplex_feasible=False)
+            if len(cmd_q) >= 2:
+                err_t = cmd_q.pop(0)
+                ack_t = err_t
+            else:
+                err_t = 0
+                ack_t = 0
+            if m_r == "aci" or c_r == 1:
+                cmd_q.append(c_r)
+            sh_react.settle_tick(ack_count=ack_t, breach_count=err_t)
+            if err_t == 1:
+                h_react = Fraction(4, 5) * h_react + Fraction(1, 5) * Fraction(9, 1) - 1
+            else:
+                h_react = Fraction(19, 20) * h_react + Fraction(1, 20) * Fraction(9, 1)
+            min_h_react = min(min_h_react, h_react)
+        self.assertGreaterEqual(min_h_react, 0)
+
+        # Uncollapsed float64 K_stage margin guard: clean point passes; ULP-tight, sub-1e-80 slack, & overflow fail
+        self.assertTrue(ev0.k_stage_float64_safe)
+        ev_plain = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+        )
+        self.assertIsNotNone(ev_plain.h_ho_upper)
+        m_ulp_tight = Fraction(ev_plain.h_ho_upper or 0.0) + Fraction(1, 10**16)
+        ev_tight = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+            m_buf=m_ulp_tight,
+        )
+        self.assertFalse(ev_tight.k_stage_float64_safe)
+        with self.assertRaises(ValueError):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+                m_buf=m_ulp_tight,
+                require_float64_k_stage_margin=True,
+            )
+        # Unreachable K_stage (m_buf <= exact h_ho so K_stage returns None) MUST set k_stage_float64_safe=False and raise
+        m_sub80 = Fraction(math.nextafter(ev_plain.h_ho_upper or 0.0, -math.inf))
+        ev_sub80 = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+            m_buf=m_sub80,
+        )
+        self.assertIsNone(ev_sub80.K_stage)
+        self.assertFalse(ev_sub80.k_stage_float64_safe)
+        with self.assertRaisesRegex(ValueError, "Float64 K_stage"):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+                m_buf=m_sub80,
+                require_float64_k_stage_margin=True,
+            )
+        # Explicit h_handoff within 1 ULP of m_eff also rejected when require_float64_k_stage_margin=True
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=5,
+                h_handoff=Fraction(5, 1) - Fraction(1, 10**16),
+                require_float64_k_stage_margin=True,
+            )
+        # Huge m_buf overflow caught cleanly when require_float64_k_stage_margin=True
+        with self.assertRaises(ValueError):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), B_max=1,
+                m_buf=Fraction(10**310, 1),
+                require_float64_k_stage_margin=True,
+            )
+
+        # Strict bool validation on all new boolean flags & zero OverflowError leaks on 10**309 Fractions
+        with self.assertRaisesRegex(ValueError, "require_tight_knee must be a bool"):
+            _phi_uniform(Fraction(1, 5), Fraction(1, 20), Fraction(1, 2), 0, require_tight_knee="false")  # type: ignore[arg-type]
+        with self.assertRaisesRegex(ValueError, "reject_float_boundary_drift must be a bool"):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), reject_float_boundary_drift="false",  # type: ignore[arg-type]
+            )
+        with self.assertRaisesRegex(ValueError, "require_float64_k_stage_margin must be a bool"):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), require_float64_k_stage_margin="false",  # type: ignore[arg-type]
+            )
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=10, tau_act=10**309,
+            )
+        with self.assertRaises(ValueError):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=10,
+                h_handoff=Fraction(10**309, 1),
+            )
+        with self.assertRaises(ValueError):
+            compute_safe_envelope(
+                g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+                a_max=Fraction(10**309, 1), g_aci=Fraction(10**309, 1), tau_d=1, d_a=Fraction(1, 10),
+            )
+        sh_eta_ov = SelfBoundingShield(
+            a_max=Fraction(1, 25), g_aci=Fraction(1, 25), a_tgt=Fraction(1, 20),
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 5), m_buf=3, d_a=Fraction(1, 1000),
+        )
+        sh_eta_ov.step_dispatch(h_val=3, simplex_feasible=False)
+        with self.assertRaises(ValueError):
+            sh_eta_ov.settle_tick(ack_count=1, breach_count=0, eta=Fraction(10**309, 1))
+        sh_eta_ov.settle_tick(ack_count=1, breach_count=0, eta=0)
+
+        # Negative d_h rejected cleanly even when tau_act > 0
+        with self.assertRaisesRegex(ValueError, "d_h must be non-negative"):
+            SelfBoundingShield(
+                a_max=Fraction(1, 50), g_aci=Fraction(1, 150), a_tgt=Fraction(1, 20),
+                tau_d=1, g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1, m_buf=10,
+                d_h=Fraction(-1, 10), tau_act=1,
+            )
+
 
 class TestDiagnosticsAndParityHardening(unittest.TestCase):
     """Diagnostics, parity, CI supply-chain, and manuscript hygiene regressions."""
@@ -461,12 +938,29 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         for rel in (
             "shield/reference_shield.py",
             "diagnostics/run_diagnostics.py",
+            "diagnostics/z3_smt_crosscheck.py",
             "scripts/generate_figures.py",
+            "scripts/build_arxiv_bundle.py",
             "scripts/check_paper_parity.py",
         ):
             src = (REPO_ROOT / rel).read_text(encoding="utf-8")
             n_asserts = sum(isinstance(n, ast.Assert) for n in ast.walk(ast.parse(src)))
             self.assertEqual(n_asserts, 0, f"Bare assert found in {rel}: {n_asserts}")
+
+    def test_parity_catches_stale_inline_module_loc_outside_table3(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clone = Path(td) / "repo"
+            shutil.copytree(REPO_ROOT, clone, ignore=shutil.ignore_patterns(".lake", "__pycache__", "build"))
+            tex_p = clone / "paper" / "main.tex"
+            mutated = tex_p.read_text(encoding="utf-8").replace(
+                r"\texttt{CompositeAutomaton.lean} (1025 LOC)",
+                r"\texttt{CompositeAutomaton.lean} (498 LOC)",
+                1,
+            )
+            tex_p.write_text(mutated, encoding="utf-8", newline="\n")
+            res = cpp.check_parity(clone)
+            self.assertFalse(res["ok"])
+            self.assertTrue(any("Stale inline module LOC" in e for e in res["errors"]))
 
     def test_committed_reports_are_lf_and_atomic_output_creates_parent(self) -> None:
         for rel in ("diagnostics/diagnostics_report.json", "diagnostics/z3_crosscheck_report.json"):
@@ -507,8 +1001,11 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         self.assertEqual(leanids, set())
         res = cpp.check_parity(REPO_ROOT)
         self.assertTrue(res["ok"], f"Parity check failed: {res['errors']}")
-        self.assertEqual(res["audited_decls_count"], 51)
-        self.assertEqual(res["z3_audits"], 9)
+        self.assertEqual(res["audited_decls_count"], 64)
+        self.assertEqual(res["source_thms_lemmas_count"], 112)
+        self.assertEqual(res["domain_lean_loc"], 8056)
+        self.assertEqual(res["combined_lean_loc"], 8236)
+        self.assertEqual(res["z3_audits"], 14)
 
     def test_cli_under_optimize_flag(self) -> None:
         p = subprocess.run(
@@ -656,6 +1153,14 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
             self.assertFalse(r5["ok"])
             lp.write_bytes(orig_lp)
 
+            # Mutation 6: .zenodo.json version mismatch vs CITATION.cff must fail closed
+            zp = copy_root / ".zenodo.json"
+            orig_zp = zp.read_bytes()
+            zp.write_bytes(orig_zp.replace(b'"1.1.0"', b'"9.9.9"'))
+            r6 = cpp.check_parity(copy_root)
+            self.assertFalse(r6["ok"])
+            zp.write_bytes(orig_zp)
+
         # Nested Lean block-comment stripper parity in generate_figures.py
         fig_py = REPO_ROOT / "scripts" / "generate_figures.py"
         if fig_py.is_file():
@@ -685,6 +1190,61 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
             self.assertLess(conv.index(r"\usepackage{amsthm}"), conv.index("{hyperref}"))
             self.assertLess(conv.index(r"\usepackage{listings}"), conv.index("{hyperref}"))
             self.assertTrue(all(ord(ch) < 128 for ch in conv))
+
+    def test_witness5_diagnostics_and_z3_audit_hardening(self) -> None:
+        c12 = rd.check_12_tcb_and_runtime_shield_parity()
+        self.assertTrue(c12["passed"])
+        self.assertTrue(c12["witness5_coupled_lag_envelope_ok"])
+        self.assertTrue(c12["witness5_40tick_zero_crashes"])
+        self.assertGreaterEqual(c12["witness5_40tick_min_h"], c12["witness5_40tick_h_floor"])
+        self.assertLessEqual(c12["thm11e_delayed_tree_T18_avg_lockout"], c12["thm11e_delayed_beff3_bound"])
+        self.assertGreaterEqual(c12["prop8d_additive_200tick_min_h"], 3.325)
+        self.assertLessEqual(3.325 + c12["thm12a_witness5_phi_upper_rat"], 7.5)
+
+        for rel_lean in (
+            "lean4/SelfBoundingACICBF/ExecutableShield.lean",
+            "lean4/ShieldOracleMain.lean",
+        ):
+            p_lean = REPO_ROOT / rel_lean
+            self.assertTrue(p_lean.is_file(), f"Missing {rel_lean}")
+            self.assertEqual(p_lean.read_bytes().count(b"\r\n"), 0, f"CRLF found in {rel_lean}")
+
+        try:
+            import z3_smt_crosscheck as zc  # noqa: E402
+        except ImportError:
+            pass
+        else:
+            a10 = zc.audit_10_coupled_delay_rounding_escrow_and_cex()
+            self.assertTrue(a10["passed"])
+            self.assertEqual(a10["sat_coupled_suffix_cap_3"], "sat")
+            self.assertEqual(a10["unsat_coupled_suffix_cap_breach"], "unsat")
+            self.assertEqual(a10["sat_coupled_dwell_sharp_at_4_ticks"], "sat")
+            self.assertEqual(a10["unsat_coupled_dwell_exceeds_D_pert_4"], "unsat")
+
+            a11 = zc.audit_11_outbound_actuation_lag_reserve_shift()
+            self.assertTrue(a11["passed"])
+            self.assertEqual(a11["cex_omit_dh_from_lag_shift_breaches"], "sat")
+            self.assertEqual(a11["unsat_omit_dh_from_lag_shift_survives"], "unsat")
+
+            a12 = zc.audit_12_perturbed_staging_escape_and_deadlock()
+            self.assertTrue(a12["passed"])
+            self.assertEqual(a12["sat_valid_handoff_kmin57_crosses_and_kmin56_short"], "sat")
+            self.assertEqual(a12["unsat_valid_handoff_kmin57_misses"], "unsat")
+
+            a13 = zc.audit_13_delayed_foster_lyapunov_beff_drift()
+            self.assertTrue(a13["passed"])
+            self.assertEqual(a13["sat_locked_and_breach_witness"], "sat")
+            self.assertEqual(a13["sat_clamped_active_witness"], "sat")
+            self.assertEqual(a13["unsat_delayed_fl_shift_and_bounds_violation"], "unsat")
+            self.assertEqual(a13["cex_without_B_gt_tau_clamps_on_lockout"], "sat")
+
+            a14 = zc.audit_14_distinct_backup_target_and_cert_checker()
+            self.assertTrue(a14["passed"])
+            self.assertEqual(a14["sat_prop8d_distinct_mbak_interior"], "sat")
+            self.assertEqual(a14["unsat_prop8d_additive_domination_breach"], "unsat")
+            self.assertEqual(a14["cex_below_hfloor_additive_fails"], "sat")
+            self.assertEqual(a14["unsat_cert_rational_power_valid"], "unsat")
+            self.assertEqual(a14["cex_overoptimistic_qlb_rejected"], "sat")
 
 
 if __name__ == "__main__":

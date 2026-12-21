@@ -12,3 +12,6 @@ require mathlib from git
 @[default_target]
 lean_lib «SelfBoundingACICBF» where
   globs := #[.andSubmodules `SelfBoundingACICBF]
+
+lean_exe «shield_oracle» where
+  root := `ShieldOracleMain

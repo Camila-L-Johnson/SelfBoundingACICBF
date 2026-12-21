@@ -37,9 +37,19 @@ jobs:
         working-directory: lean4
         run: lake exe cache get
 
-      - name: Build all Lean modules (-DwarningAsError=true)
+      - name: Build all Lean modules and shield_oracle (-DwarningAsError=true)
         working-directory: lean4
-        run: lake build
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake build
+          lake build shield_oracle
+          CERT_OK=$(lake exe shield_oracle cert 1/50 1/250 1 20 1/5 1/20 1 9 1/4 1/10000 1/40 2 2 6 15/2 75/76)
+          echo "$CERT_OK"
+          echo "$CERT_OK" | grep -Fq '"cert_ok":true'
+          CERT_BAD=$(lake exe shield_oracle cert 1/50 1/250 1 20 1/5 1/20 1 9 1/4 1/10000 1/40 2 2 6 15/2 999/1000)
+          echo "$CERT_BAD"
+          echo "$CERT_BAD" | grep -Fq '"cert_ok":false'
 
       - name: Run fail-closed module-provenance kernel axiom audit
         working-directory: lean4
@@ -48,7 +58,11 @@ jobs:
           set -euo pipefail
           OUT=$(lake env lean -DwarningAsError=true SelfBoundingACICBF/AxiomCheck.lean)
           echo "$OUT"
-          echo "$OUT" | grep -Fq "AXIOM AUDIT PASSED: 51/51 primary declarations"
+          echo "$OUT" | grep -Fq "AXIOM AUDIT PASSED: 64/64 primary declarations"
+          echo "$OUT" | grep -Fq "463 elaborated SelfBoundingACICBF .thmInfo constants"
+          echo "$OUT" | grep -Fq "149 .defnInfo constants"
+          echo "$OUT" | grep -Fq "3 .recInfo constants"
+          echo "$OUT" | grep -Fq "strictly within [propext, Classical.choice, Quot.sound]."
 
       - name: Verify AxiomCheck --stdin negative-injection rejection
         working-directory: lean4

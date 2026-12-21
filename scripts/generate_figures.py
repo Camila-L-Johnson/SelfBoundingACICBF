@@ -186,10 +186,10 @@ def _parse_audited_counts(lean_dir: Path) -> tuple[int, int]:
 
 
 def make_fig0_architecture_dag(out_dir: Path) -> None:
-    """Clean 7-module Lean 4 dependency and theorem-flow overview diagram (pure matplotlib)."""
-    fig, ax = plt.subplots(figsize=(8.6, 4.55))
-    ax.set_xlim(0.0, 14.4)
-    ax.set_ylim(0.0, 7.25)
+    """Clean 8-module Lean 4 dependency and theorem-flow overview diagram (pure matplotlib)."""
+    fig, ax = plt.subplots(figsize=(8.85, 5.20))
+    ax.set_xlim(0.0, 14.6)
+    ax.set_ylim(0.0, 8.25)
     ax.axis("off")
 
     placed_boxes: list[tuple[mpatches.FancyBboxPatch, list[plt.Text], str]] = []
@@ -198,7 +198,7 @@ def make_fig0_architecture_dag(out_dir: Path) -> None:
         x: float, y: float, w: float, h: float,
         title: str, subtitle: str, edge: str, fill: str,
         title_y: float = 0.69, sub_y: float = 0.25,
-        title_fs: float = 7.4, sub_fs: float = 6.5,
+        title_fs: float = 7.2, sub_fs: float = 6.2,
     ) -> None:
         box = mpatches.FancyBboxPatch(
             (x, y), w, h,
@@ -221,9 +221,9 @@ def make_fig0_architecture_dag(out_dir: Path) -> None:
     def arrow(x1: float, y1: float, x2: float, y2: float, color: str = "#444444", rad: float = 0.0) -> None:
         conn = mpatches.FancyArrowPatch(
             (x1, y1), (x2, y2),
-            arrowstyle="-|>,head_length=4.6,head_width=2.6",
+            arrowstyle="-|>,head_length=4.5,head_width=2.5",
             connectionstyle=f"arc3,rad={rad}",
-            linewidth=1.2, color=color, shrinkA=2.0, shrinkB=2.0, zorder=2,
+            linewidth=1.15, color=color, shrinkA=2.0, shrinkB=2.0, zorder=2,
         )
         ax.add_patch(conn)
 
@@ -231,17 +231,19 @@ def make_fig0_architecture_dag(out_dir: Path) -> None:
     domain_mods = [
         "TokenBucket.lean", "LinearIssfCbf.lean", "TwoRateIssfCbf.lean",
         "FosterLyapunov.lean", "CompositeAutomaton.lean", "CreditEscrowDelay.lean",
-        "Witnesses.lean",
+        "ExecutableShield.lean", "Witnesses.lean",
     ]
     loc = {m: len((lean_dir / m).read_text(encoding="utf-8").splitlines()) for m in domain_mods + ["AxiomCheck.lean"]}
     total_domain_loc = sum(loc[m] for m in domain_mods)
     primary_count, witness_count = _parse_audited_counts(lean_dir)
+    z3_rep = json.loads((ROOT / "diagnostics" / "z3_crosscheck_report.json").read_text(encoding="utf-8"))
+    z3_audit_count = len(z3_rep.get("audits", {}))
+
     # Count comment-stripped source-authored theorems & lemmas directly from domain .lean files
     source_thm_count = 0
     decl_re = re.compile(r"^\s*(?:(?:private|protected|noncomputable|scoped|local)\s+)*(?:theorem|lemma)\s+")
     for mod in domain_mods:
         raw_mod = (lean_dir / mod).read_text(encoding="utf-8")
-        # Strip nested /- ... -/ block comments and -- line comments
         stripped = _strip_lean_comments(raw_mod)
         for ln in stripped.splitlines():
             if decl_re.match(ln):
@@ -249,93 +251,103 @@ def make_fig0_architecture_dag(out_dir: Path) -> None:
 
     # Row 1 (Top): Foundation
     draw_box(
-        2.95, 5.78, 8.50, 0.98,
+        2.95, 6.62, 8.70, 0.98,
         f"1. TokenBucket.lean (Sec. 3; {loc['TokenBucket.lean']} LOC)",
         "Thms 3.1\u20133.4: Self-Bounding Invariant, Suffix Cap, Dwell & Rounding",
         C_BLUE, "#EAF4FA",
-        title_y=0.68, sub_y=0.28,
+        title_y=0.68, sub_y=0.28, title_fs=7.4, sub_fs=6.4,
     )
 
-    # Row 2 (Mid-Upper): 3 parallel branches (2-line bold headers prevent any horizontal collision)
+    # Row 2 (Upper-Mid): 3 parallel branches from TokenBucket (+ FosterLyapunov -> CreditEscrowDelay)
     draw_box(
-        0.15, 3.80, 4.45, 1.24,
+        0.15, 4.62, 4.42, 1.28,
         f"2. LinearIssfCbf.lean\n(Sec. 4.1; {loc['LinearIssfCbf.lean']} LOC)",
-        "Thms 4.1\u20134.3: Uniform Abel,\nSturmian Sharpness & Counterexamples",
+        "Thms 4.1\u20134.3 & Lem. 4.1: Concave Abel,\nUniform Abel, Sturmian & CEXs",
         C_BLUE, "#EEF6FC",
-        title_y=0.71, sub_y=0.24, title_fs=7.2, sub_fs=6.3,
+        title_y=0.71, sub_y=0.24, title_fs=7.1, sub_fs=6.1,
     )
     draw_box(
-        4.98, 3.80, 4.44, 1.24,
+        5.09, 4.62, 4.42, 1.28,
         f"4. FosterLyapunov.lean\n(Sec. 5.1; {loc['FosterLyapunov.lean']} LOC)",
-        "Thms 5.1\u20135.3: Conservation,\nExp. Lockout & Bonferroni Bridge",
+        "Thms 5.1\u20135.3 & Cor. 5.1:\nConservation, Adapted Drift & Bonf.",
         C_GREEN, "#EBF7F2",
-        title_y=0.71, sub_y=0.24, title_fs=7.2, sub_fs=6.3,
+        title_y=0.71, sub_y=0.24, title_fs=7.1, sub_fs=6.1,
     )
     draw_box(
-        9.80, 3.80, 4.45, 1.24,
+        10.03, 4.62, 4.42, 1.28,
         f"6. CreditEscrowDelay.lean\n(Sec. 6; {loc['CreditEscrowDelay.lean']} LOC)",
-        "Thms 6.1\u20136.2: Raw Delay &\nACK-Tracked Credit-Escrow",
+        "Thms 6.1\u20136.4: Raw Delay, Escrow,\nCoupled Rounding, Lag & Delayed FL",
         C_ORANGE, "#FDF1EA",
-        title_y=0.71, sub_y=0.24, title_fs=7.2, sub_fs=6.3,
+        title_y=0.71, sub_y=0.24, title_fs=7.1, sub_fs=6.0,
     )
 
-    # Row 3 (Mid-Lower): Two-Rate & Composite Automaton
+    # Row 3 (Lower-Mid): Two-Rate -> CompositeAutomaton -> ExecutableShield (+ shield_oracle)
     draw_box(
-        0.35, 1.92, 6.50, 1.12,
-        f"3. TwoRateIssfCbf.lean (Sec. 4.2; {loc['TwoRateIssfCbf.lean']} LOC)",
-        "Thms 4.4\u20134.5 & Prop. 4.1: Nonlinear Two-Rate Abel,\nZero-Drift Dichotomy, Reserve-Floor Latch & Rounding",
+        0.15, 2.52, 4.42, 1.28,
+        f"3. TwoRateIssfCbf.lean\n(Sec. 4.2; {loc['TwoRateIssfCbf.lean']} LOC)",
+        "Thms 4.4\u20134.5 & Props 4.1\u20134.2:\nTwo-Rate Abel, Zero-Drift & Additive $m_{\\mathrm{bak}}$",
         C_BLUE, "#EEF6FC",
-        title_y=0.72, sub_y=0.28,
+        title_y=0.71, sub_y=0.24, title_fs=7.1, sub_fs=6.0,
     )
     draw_box(
-        7.55, 1.92, 6.50, 1.12,
-        f"5. CompositeAutomaton.lean (Sec. 5.2; {loc['CompositeAutomaton.lean']} LOC)",
-        "Thms 5.4\u20135.5: Workspace Separation, Finite Staging\n& Flushed-Pipeline Delayed 3-Mode Safety",
+        5.09, 2.52, 4.42, 1.28,
+        f"5. CompositeAutomaton.lean\n(Sec. 5.2; {loc['CompositeAutomaton.lean']} LOC)",
+        "Thms 5.4\u20135.7: Separation, 3-Mode,\nLifting, Staging & Perturbed 3-Mode",
         C_PURPLE, "#F9EFF5",
-        title_y=0.72, sub_y=0.28,
+        title_y=0.71, sub_y=0.24, title_fs=7.1, sub_fs=6.0,
+    )
+    draw_box(
+        10.03, 2.52, 4.42, 1.28,
+        f"7. ExecutableShield.lean\n(Sec. 7.2; {loc['ExecutableShield.lean']} LOC + shield_oracle)",
+        "Thms 7.1\u20137.2: $\\mathbb{Q}$-Cert Checker,\nExecShieldState Refinement & CLI",
+        C_YELLOW, "#FEF9E7",
+        title_y=0.71, sub_y=0.24, title_fs=6.9, sub_fs=6.0,
     )
 
     # Row 4 (Bottom): Witnesses + Module-Provenance AxiomCheck
     draw_box(
-        0.35, 0.16, 6.50, 1.06,
-        f"7. Witnesses.lean (Sec. 7.3; {loc['Witnesses.lean']} LOC)",
-        f"{witness_count} Universally Quantified Compositional Witnesses\n(Baseline, Zero-Delay B=3, Delayed B=5, Rounding/Floor/Bonf.)",
+        0.25, 0.18, 6.75, 1.12,
+        f"8. Witnesses.lean (Sec. 7.3; {loc['Witnesses.lean']} LOC)",
+        f"{witness_count} Universally Quantified Compositional Witnesses\n(Baseline, Zero-Delay, Delayed, Rounding/Bonf., Unified cfgWitness5)",
         C_DARK, "#F4F4F4",
-        title_y=0.72, sub_y=0.28, sub_fs=6.3,
+        title_y=0.71, sub_y=0.27, title_fs=7.2, sub_fs=6.0,
     )
     draw_box(
-        7.55, 0.16, 6.50, 1.06,
+        7.60, 0.18, 6.75, 1.12,
         f"AxiomCheck.lean (Kernel Audit; {loc['AxiomCheck.lean']} LOC)",
-        f"{primary_count}/{primary_count} Primary ({source_thm_count} Source Thms/Lemmas; All Kernel Constants)\nStrictly [propext, Classical.choice, Quot.sound]",
+        f"{primary_count}/{primary_count} Primary ({source_thm_count} Source Thms & Lemmas; 12 Diag, {z3_audit_count} Z3)\nStrictly [propext, Classical.choice, Quot.sound]",
         C_DARK, "#ECEFF1",
-        title_y=0.72, sub_y=0.28, sub_fs=6.3,
+        title_y=0.71, sub_y=0.27, title_fs=7.2, sub_fs=6.0,
     )
 
     # Exact Lean import DAG edges
-    arrow(5.40, 5.78, 2.38, 5.04, C_BLUE)
-    arrow(7.20, 5.78, 7.20, 5.04, C_GREEN)
-    arrow(9.00, 5.78, 12.02, 5.04, C_ORANGE)
+    arrow(5.45, 6.62, 2.36, 5.90, C_BLUE)
+    arrow(7.30, 6.62, 7.30, 5.90, C_GREEN)
+    arrow(9.15, 6.62, 12.24, 5.90, C_ORANGE)
+    arrow(9.51, 5.26, 10.03, 5.26, C_GREEN)
 
-    arrow(2.38, 3.80, 2.95, 3.04, C_BLUE)
-    arrow(6.85, 2.48, 7.55, 2.48, C_PURPLE)
-    arrow(12.02, 3.80, 11.45, 3.04, C_ORANGE)
+    arrow(2.36, 4.62, 2.36, 3.80, C_BLUE)
+    arrow(4.57, 3.16, 5.09, 3.16, C_PURPLE)
+    arrow(10.65, 4.62, 8.65, 3.80, C_ORANGE)
+    arrow(9.51, 3.16, 10.03, 3.16, C_YELLOW)
 
     # Collector bus into Witnesses & AxiomCheck
-    bus_y = 1.54
-    ax.plot([1.20, 13.20], [bus_y, bus_y], color="#777777", linewidth=1.0, zorder=1)
-    ax.plot([1.20, 1.20], [3.80, bus_y], color="#777777", linewidth=0.9, linestyle=":", zorder=1)
-    ax.plot([3.60, 3.60], [1.92, bus_y], color="#777777", linewidth=1.0, zorder=1)
-    ax.plot([7.20, 7.20], [3.80, bus_y], color="#777777", linewidth=0.9, linestyle=":", zorder=1)
-    ax.plot([10.80, 10.80], [1.92, bus_y], color="#777777", linewidth=1.0, zorder=1)
-    ax.plot([13.20, 13.20], [3.80, bus_y], color="#777777", linewidth=0.9, linestyle=":", zorder=1)
-    arrow(3.60, bus_y, 3.60, 1.22, "#555555")
-    arrow(10.80, bus_y, 10.80, 1.22, C_DARK)
-    arrow(6.85, 0.69, 7.55, 0.69, C_DARK)
+    bus_y = 1.88
+    ax.plot([0.85, 13.75], [bus_y, bus_y], color="#777777", linewidth=1.0, zorder=1)
+    ax.plot([0.85, 0.85], [4.62, bus_y], color="#777777", linewidth=0.85, linestyle=":", zorder=1)
+    ax.plot([2.36, 2.36], [2.52, bus_y], color="#777777", linewidth=1.0, zorder=1)
+    ax.plot([5.80, 5.80], [4.62, bus_y], color="#777777", linewidth=0.85, linestyle=":", zorder=1)
+    ax.plot([7.30, 7.30], [2.52, bus_y], color="#777777", linewidth=1.0, zorder=1)
+    ax.plot([12.24, 12.24], [2.52, bus_y], color="#777777", linewidth=1.0, zorder=1)
+    ax.plot([13.75, 13.75], [4.62, bus_y], color="#777777", linewidth=0.85, linestyle=":", zorder=1)
+    arrow(3.62, bus_y, 3.62, 1.30, "#555555")
+    arrow(10.97, bus_y, 10.97, 1.30, C_DARK)
+    arrow(7.00, 0.74, 7.60, 0.74, C_DARK)
 
     ax.text(
-        7.20, 7.06,
-        f"SelfBoundingACICBF Lean 4 Import DAG & Theorem Flow (7 Domain Modules, {total_domain_loc:,} LOC)",
-        ha="center", va="center", fontsize=9.0, fontweight="bold", color=C_DARK,
+        7.30, 7.98,
+        f"SelfBoundingACICBF Lean 4 Import DAG & Theorem Flow (8 Domain Modules, {total_domain_loc:,} LOC)",
+        ha="center", va="center", fontsize=8.9, fontweight="bold", color=C_DARK,
     )
 
     # Programmatic post-render bbox-containment guard: every text sits strictly inside its box
@@ -441,7 +453,7 @@ def make_fig1_token_bucket_and_sturmian(diag: dict, out_dir: Path) -> None:
     _require(abs(jump_pct - 7.57) < 0.02, f"unexpected Pareto jump_pct={jump_pct}")
     _require(min(h_sb) >= 0.0 and h_cl[3] < 0.0, "Fig1(a) safety separation check failed")
 
-    fig.tight_layout(w_pad=1.6)
+    fig.tight_layout(w_pad=2.2)
     _save(fig, out_dir, "fig1_token_bucket_sturmian.pdf")
 
 
@@ -629,7 +641,8 @@ def make_fig4_credit_escrow_delay(diag: dict, out_dir: Path) -> None:
     ax2.bar([i + w / 2 for i in x], esc_up, width=w, color=C_BLUE, alpha=0.92, label=r"Escrow($B_{\mathrm{eff}}+\tau_d$)")
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels)
-    ax2.set_ylim(60.0, 111.0)
+    ax2.set_yticks([60, 70, 80, 90, 100])
+    ax2.set_ylim(60.0, 109.5)
     _assert_unclipped(ax2, raw_up, "Fig4(b) raw_up")
     _assert_unclipped(ax2, esc_up, "Fig4(b) esc_up")
     ax2.set_ylabel("20k-tick active uptime (%)")

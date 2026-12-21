@@ -23,10 +23,18 @@ theorems it certifies (zero degenerate constant-trajectory tautologies):
    theorems; zero-delay Foster--Lyapunov headroom is certified separately by
    `witness_zero_delay_compositional`).
 4. `witness_rounding_v1_bonferroni`: Universally quantified non-vacuity witness
-   covering all remaining theorem families: `thm7_preclamp_rounding_bridge`,
-   `thm7_postclamp_and_perturbed_dwell`, `thm8d_two_rate_barrier_rounding`,
-   `prop8c_zero_drift_reserve_floor_closed_loop`, `thm9d_multi_cbf_bonferroni_bridge`,
-   and `thm11a_raw_delayed_feedback_first_principles`.
+   covering `thm7_preclamp_rounding_bridge`, `thm7_postclamp_and_perturbed_dwell`,
+   `thm8d_two_rate_barrier_rounding`, `prop8c_zero_drift_reserve_floor_closed_loop`,
+   `thm9d_multi_cbf_bonferroni_bridge`, and `thm11a_raw_delayed_feedback_first_principles`.
+5. `witness_coupled_delay_lag_and_staging`: Unified coherent-parameter witness
+   certified via `thm12a_checkConfigCert_sound` on `cfgWitness5` feeding directly into
+   `thm11c_coupled_delay_rounding_escrow`, `thm11c_coupled_cap_violation_cex`,
+   `thm11d_outbound_actuation_lag_reserve_shift` (`t_cmd = 1, tau_act = 2`),
+   `thm10d_affine_zoh_reserve_lifting`, `thm10d_perturbed_staging_escape_and_deadlock`
+   (`h 0 = h_floor_reactive`), `thm10e_perturbed_flushed_delayed_composite_safety`,
+   `thm11e_delayed_foster_lyapunov_uptime`, `thm9b_adapted_history_expected_lockout_bound`,
+   `thm12b_exec_shield_refines_real_model`, `prop8d_distinct_backup_target_and_additive_rate`,
+   and `abel_summation_concave`.
 -/
 
 import SelfBoundingACICBF.LinearIssfCbf
@@ -34,6 +42,7 @@ import SelfBoundingACICBF.TwoRateIssfCbf
 import SelfBoundingACICBF.FosterLyapunov
 import SelfBoundingACICBF.CompositeAutomaton
 import SelfBoundingACICBF.CreditEscrowDelay
+import SelfBoundingACICBF.ExecutableShield
 
 namespace SelfBoundingACICBF
 
@@ -535,5 +544,462 @@ theorem witness_rounding_v1_bonferroni :
       (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
       a err_true hlo hhi hbin hlock hstep).2.2
   exact ⟨h7a_all, h7b_all, h8d_all, ⟨h8c.2.2.1, h8c.2.2.2.1⟩, ⟨th0, h9c.1, le_of_lt h9c.2.1, h9d_all⟩, h11a_all⟩
+
+/-- Unified rational plant configuration for Witness 5 (`B = 5, tau_d = 2, tau_act = 2,
+    B_eff = 3, d_a = 1/10000, d_h = 1/40, h_floor = 1/4, h_floor_reactive = 133/40,
+    m_buf = 9, m_eff = 17/2, M = 6, h_handoff = 15/2`). -/
+def cfgWitness5 : RatConfig :=
+  { a_max := 1 / 50
+    g_aci := 1 / 250
+    a_tgt_num := 1
+    a_tgt_den := 20
+    g_act := 1 / 5
+    g_bak := 1 / 20
+    B_max := 1
+    m_buf := 9
+    h_floor := 1 / 4
+    d_a := 1 / 10000
+    d_h := 1 / 40
+    tau_d := 2
+    tau_act := 2
+    M := 6
+    h_handoff := 15 / 2 }
+
+/--
+Witness 5 (Unified Coherent-Parameter Compositional Witness):
+Certifies `cfgWitness5` automatically via `thm12a_checkConfigCert_sound` with
+`q_lb = 75 / 76` and feeds that ONE shared parameter tuple directly into:
+1. `thm11c_coupled_delay_rounding_escrow` (`D_pert = 39`, `a_eff = 3/40`, `beta = 119/20`);
+2. `thm11c_coupled_cap_violation_cex` (sharp exact-equality CEX at `a_max = 81/10000`);
+3. `thm11d_outbound_actuation_lag_reserve_shift` at non-trivial `t_cmd = 1, tau_act = 2`
+   (matching `h_floor_reactive = 1/4 + (1 + 2)*(1 + 1/40) = 133/40`);
+4. `thm10d_affine_zoh_reserve_lifting` on `cfgWitness5` (`h_floor_reactive = 133/40`);
+5. `thm10d_perturbed_staging_escape_and_deadlock` on `cfgWitness5` (both finite escape at
+   `h_handoff = 15/2 < m_eff = 17/2` AND permanent deadlock starting directly at
+   `h_dead 0 = 133/40` for `h_handoff_bad = 17/2`);
+6. `thm10e_perturbed_flushed_delayed_composite_safety` on `cfgWitness5`;
+7. `thm11e_delayed_foster_lyapunov_uptime` (`B = 5, tau_d = 2, B_eff = 3, r = 1/20, p = 1/50`)
+   and `thm9b_adapted_history_expected_lockout_bound` (`B = 3, r = 1/20, p = 1/50`) for
+   arbitrary history-dependent adapted policies `p_fn : List Bool → ℝ`;
+8. `thm12b_exec_shield_refines_real_model` on `cfgWitness5`,
+   `prop8d_distinct_backup_target_and_additive_rate` (`m_bak = 8 < m_buf = 9`, additive rate
+   `Delta_bak = (1/20) * (8 - 133/40)`), and `abel_summation_concave`.
+-/
+theorem witness_coupled_delay_lag_and_staging :
+    let a_max : ℝ := 1 / 50
+    let g_aci : ℝ := 1 / 250
+    let a_tgt : ℝ := 1 / 20
+    let g_act : ℝ := 1 / 5
+    let g_bak : ℝ := 1 / 20
+    let B_max : ℝ := 1
+    let m_buf : ℝ := 9
+    let h_fl_raw : ℝ := 1 / 4
+    let d_a : ℝ := 1 / 10000
+    let d_h : ℝ := 1 / 40
+    let h_fl : ℝ := 133 / 40
+    let a_eff : ℝ := a_tgt + d_a / g_aci
+    let beta : ℝ := a_max / g_aci + 1 - a_tgt
+    let h_ho : ℝ := 15 / 2
+    let m_eff : ℝ := m_buf - d_h / g_bak
+    -- (0) Kernel-decidable certificate checker soundness on `cfgWitness5`
+    checkConfigCert cfgWitness5 (75 / 76) = true ∧
+    -- (1) Coupled delay-rounding Credit-Escrow (`thm11c`) on `cfgWitness5`
+    (∀ (a_conf eta : ℕ → ℝ) (act err_true ack err_obs p_in P_in : ℕ → ℕ),
+      -g_aci * (1 - a_tgt) - d_a < a_conf 0 →
+      a_conf 0 ≤ a_max + d_a →
+      p_in 0 = 0 →
+      (∀ t, p_in (t + 1) + ack t = p_in t + act t) →
+      (∀ t, P_in (t + 1) + err_obs t = P_in t + err_true t) →
+      (∀ t, err_obs t ≤ ack t) →
+      (∀ t, P_in t ≤ p_in t) →
+      (∀ t, p_in t ≤ inFlightCount 2 act t) →
+      (∀ t, act t = if 0 < a_conf t - g_aci * (p_in t : ℝ) then 1 else 0) →
+      (∀ t, err_true t ≤ act t) →
+      (∀ t, |eta t| ≤ d_a) →
+      (∀ t, a_conf (t + 1) = sbAciStep a_max g_aci a_tgt (a_conf t) (err_obs t : ℝ) + eta t) →
+      (∀ s k : ℕ,
+        (((Finset.range k).sum (fun j => err_true (s + j)) : ℕ) : ℤ) ≤
+          suffixCap a_eff beta k) ∧
+      (∀ s : ℕ, ∃ k ≤ (39 : ℕ), act (s + k) = 1)) ∧
+    -- (2) Sharpness CEX at exact equality `a_max = 81/10000 = 2 * g_aci + d_a`
+    (∃ a_conf eta : ℕ → ℝ, ∃ act err_true ack err_obs p_in P_in : ℕ → ℕ,
+      a_conf 0 = (81 / 10000 : ℝ) ∧
+      (∀ t, err_true t = 0) ∧ (∀ t, |eta t| ≤ d_a) ∧
+      p_in 0 = 0 ∧
+      (∀ t, p_in (t + 1) + ack t = p_in t + act t) ∧
+      (∀ t, P_in (t + 1) + err_obs t = P_in t + err_true t) ∧
+      (∀ t, err_obs t ≤ ack t) ∧
+      (∀ t, P_in t ≤ p_in t) ∧
+      (∀ t, p_in t ≤ inFlightCount 2 act t) ∧
+      (∀ t, act t = if 0 < a_conf t - g_aci * (p_in t : ℝ) then 1 else 0) ∧
+      (∀ t, err_true t ≤ act t) ∧
+      (∀ t, a_conf (t + 1) = sbAciStep (81 / 10000) g_aci a_tgt (a_conf t) (err_obs t : ℝ) + eta t) ∧
+      (∀ t < 2, act t = 1) ∧
+      a_conf 2 - g_aci * (p_in 2 : ℝ) ≤ 0 ∧ act 2 = 0) ∧
+    -- (3) Outbound actuation lag (`thm11d`) at non-trivial `t_cmd = 1, tau_act = 2` -> `h_fl = 133/40`
+    (∀ (h : ℕ → ℝ) (cmd err_true : ℕ → ℕ),
+      (∀ t, err_true t = 0 ∨ err_true t = 1) →
+      (∀ t, 1 ≤ t → cmd t = 0) →
+      (∀ t, 2 ≤ t → err_true t ≤ cmd (t - 2)) →
+      (∀ t, err_true t = 1 → h (t + 1) ≥ h t - B_max - d_h) →
+      (∀ t, err_true t = 0 → h (t + 1) ≥ h t) →
+      h 0 ≥ h_fl_raw + ((1 + 2 : ℕ) : ℝ) * (B_max + d_h) →
+      ∀ t, h t ≥ h_fl_raw) ∧
+    -- (4) Affine reserve-floor lifting (`thm10d-1`) on `cfgWitness5` (`h_fl = 133/40`)
+    (∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+      (∀ t, err t ≤ 1) →
+      (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤ suffixCap a_eff beta k) →
+      (∀ t, err t = 1 → h (t + 1) ≥ (1 - g_act) * h t + g_act * m_buf - B_max - d_h) →
+      (∀ t, err t = 0 → h (t + 1) ≥ (1 - g_bak) * h t + g_bak * m_buf - d_h) →
+      h 0 ≥ h_fl + B_max * phiTwoRateClosed g_act g_bak a_eff beta 6 →
+      ∀ T : ℕ, h T ≥ h_fl) ∧
+    -- (5) Perturbed staging escape (`h_ho = 15/2 < m_eff = 17/2`) AND deadlock directly at `h_dead 0 = h_fl`
+    ((∀ (h : ℕ → ℝ),
+        h_fl ≤ h 0 →
+        (∀ t, h t < h_ho → h (t + 1) ≥ (1 - g_bak) * h t + g_bak * m_buf - d_h) →
+        ∃ K_min : ℕ,
+          (1 - g_bak) ^ K_min * (m_eff - h_fl) ≤ m_eff - h_ho ∧
+          (0 < K_min → m_eff - h_ho < (1 - g_bak) ^ (K_min - 1) * (m_eff - h_fl)) ∧
+          ∃ k ≤ K_min, h_ho ≤ h k) ∧
+     (∃ h_dead : ℕ → ℝ,
+        h_dead 0 = h_fl ∧
+        (∀ t, h_dead (t + 1) = (1 - g_bak) * h_dead t + g_bak * m_buf - d_h) ∧
+        ∀ t, h_dead t < m_eff)) ∧
+    -- (6) Unified perturbed flushed-pipeline delayed 3-mode composite safety (`thm10e`) on `cfgWitness5`
+    (∀ (mode : ℕ → CompositeMode) (a_conf eta h : ℕ → ℝ)
+      (err_true act ack err_obs p_in P_in : ℕ → ℕ),
+      h_fl ≤ h 0 →
+      (∀ t, mode t = CompositeMode.simplex → h_fl ≤ h t → h_fl ≤ h (t + 1)) →
+      (∀ t, mode t = CompositeMode.staging → h (t + 1) ≥ (1 - g_bak) * h t + g_bak * m_buf - d_h) →
+      (∀ t, mode t = CompositeMode.aci → p_in (t + 1) + ack t = p_in t + act t) →
+      (∀ t, mode t = CompositeMode.aci → P_in (t + 1) + err_obs t = P_in t + err_true t) →
+      (∀ t, mode t = CompositeMode.aci → err_true t ≤ act t) →
+      (∀ t, mode t = CompositeMode.aci → err_obs t ≤ ack t) →
+      (∀ t, mode t = CompositeMode.aci → P_in t ≤ p_in t) →
+      (∀ t, mode t = CompositeMode.aci → p_in t ≤ inFlightCount 2 act t) →
+      (∀ t, mode t = CompositeMode.aci → act t = if 0 < a_conf t - g_aci * (p_in t : ℝ) then 1 else 0) →
+      (∀ t, mode t = CompositeMode.aci → |eta t| ≤ d_a) →
+      (∀ t, mode t = CompositeMode.aci → a_conf (t + 1) = sbAciStep a_max g_aci a_tgt (a_conf t) (err_obs t : ℝ) + eta t) →
+      (∀ t, mode t = CompositeMode.aci → err_true t = 1 → h (t + 1) ≥ (1 - g_act) * h t + g_act * m_buf - B_max - d_h) →
+      (∀ t, mode t = CompositeMode.aci → err_true t = 0 → h (t + 1) ≥ (1 - g_bak) * h t + g_bak * m_buf - d_h) →
+      (mode 0 = CompositeMode.aci →
+        h 0 ≥ h_fl + B_max * phiTwoRateClosed g_act g_bak a_eff beta 6 ∧
+        -g_aci * (1 - a_tgt) - d_a < a_conf 0 ∧ a_conf 0 ≤ a_max + d_a ∧ p_in 0 = 0) →
+      (∀ t, mode t ≠ CompositeMode.aci → mode (t + 1) = CompositeMode.aci →
+        h (t + 1) ≥ h_fl + B_max * phiTwoRateClosed g_act g_bak a_eff beta 6 ∧
+        -g_aci * (1 - a_tgt) - d_a < a_conf (t + 1) ∧ a_conf (t + 1) ≤ a_max + d_a ∧ p_in (t + 1) = 0) →
+      ∀ t : ℕ, h_fl ≤ h t) ∧
+    -- (7) Delayed `tau_d = 2` (`thm11e`) & zero-delay history-adapted (`thm9b_adapted`) Foster-Lyapunov
+    (∃ theta : ℝ, 0 < theta ∧ bernMGF (1 / 50) (1 / 20) theta ≤ 1 ∧
+      (∀ (p_fn : List Bool → ℝ), (∀ hist, 0 ≤ p_fn hist ∧ p_fn hist ≤ 1 / 50) →
+        ∀ (T : ℕ), 0 < T → ∀ (hist0 : List Bool),
+          expectedDelayedLockoutCountHist p_fn 5 (1 / 20) T hist0 5 (List.replicate 2 (false, false)) / (T : ℝ) ≤
+            (1 - 1 / 50) * Real.exp (theta * ((2 : ℕ) : ℝ) * (1 / 20)) /
+              (Real.exp (theta * (5 - ((2 : ℕ) : ℝ))) +
+                (1 - 1 / 50) * Real.exp (theta * ((2 : ℕ) : ℝ) * (1 / 20)))) ∧
+      (∀ (p_fn : List Bool → ℝ), (∀ hist, 0 ≤ p_fn hist ∧ p_fn hist ≤ 1 / 50) →
+        ∀ (T : ℕ) (hist0 : List Bool) (b0 : ℝ), b0 ≤ 3 →
+          (Real.exp (theta * 3) * (1 - Real.exp (-theta * (1 / 20))) +
+            (1 / 50) * (Real.exp (theta * (1 - 1 / 20)) - 1)) *
+            expectedLockoutCountHist p_fn 3 (1 / 20) T hist0 b0 ≤
+          (T : ℝ) * ((1 / 50) * (Real.exp (theta * (1 - 1 / 20)) - 1)) + (lyapV 3 theta b0 - 1))) ∧
+    -- (8) Executable shield refinement (`thm12b`), distinct backup target + additive rate (`prop8d`),
+    --     and abstract monotone-concave Abel combinator (`abel_summation_concave`)
+    ((∀ (s : ExecShieldState) (h_val : ℚ) (sf : Bool) (ack br : ℕ) (eta : ℚ),
+        let res := execStepDispatch cfgWitness5 s h_val sf
+        (((execEObs cfgWitness5 s : ℚ) : ℝ) =
+          (s.a_conf : ℝ) - (cfgWitness5.g_aci : ℝ) * (s.in_flight : ℝ)) ∧
+        (ack ≤ res.1.in_flight →
+          (execSettleTick cfgWitness5 res.1 ack br eta).in_flight + ack = s.in_flight + res.2.2) ∧
+        (s.mode ≠ CompositeMode.aci → res.2.1 = CompositeMode.aci →
+          s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ))) ∧
+      (∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+        (∀ t, err t ≤ 1) →
+        (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤ suffixCap a_eff beta k) →
+        (∀ t, err t = 1 → h (t + 1) ≥ (1 - g_act) * h t + g_act * m_buf - B_max) →
+        (∀ t, err t = 0 → h_fl ≤ h t → h (t + 1) ≥ min (8 : ℝ) (h t + (1 / 20 : ℝ) * (8 - h_fl))) →
+        h 0 ≥ h_fl + B_max * phiTwoRateClosed g_act g_bak a_eff beta 6 →
+        ∀ T : ℕ, h T ≥ h_fl) ∧
+      (∀ (e cap : ℕ → ℕ) (T : ℕ),
+        (∀ j, e j ≤ 1) → (∀ k ≤ T, partialSumNat e k ≤ cap k) →
+        (Finset.range T).sum (fun j => (1 - g_bak) ^ j * (1 : ℝ) * (e j : ℝ)) ≤
+          (1 - g_bak) ^ T * (cap T : ℝ) +
+            (Finset.range T).sum (fun k => ((1 - g_bak) ^ k - (1 - g_bak) ^ (k + 1)) * (cap (k + 1) : ℝ)))) := by
+  dsimp only
+  have haeff_q : cfgWitness5.a_eff = 3 / 40 := by
+    unfold cfgWitness5 RatConfig.a_eff RatConfig.a_tgt; norm_num
+  have hbeta_q : cfgWitness5.beta = 119 / 20 := by
+    unfold cfgWitness5 RatConfig.beta RatConfig.a_tgt; norm_num
+  have hkap_q : cfgWitness5.kappa = 16 / 19 := by
+    unfold cfgWitness5 RatConfig.kappa; norm_num
+  have hflr_q : cfgWitness5.h_floor_reactive = 133 / 40 := by
+    unfold cfgWitness5 RatConfig.h_floor_reactive; norm_num
+  have hphi_q : cfgWitness5.phiUpperRat (75 / 76) ≤ 414 / 100 := by
+    unfold RatConfig.phiUpperRat
+    dsimp only
+    rw [hkap_q, haeff_q, hbeta_q]
+    have hexp : (((cfgWitness5.M + 1 : ℕ) : ℚ) * (3 / 40) + 119 / 20) = mkRat 259 40 := by
+      rw [Rat.mkRat_eq_div]; unfold cfgWitness5; norm_num
+    rw [hexp]
+    have hn : ratFloorNat (mkRat 259 40) = 6 := rfl
+    rw [hn]
+    have hrem : (mkRat 259 40 - (6 : ℕ)) / (3 / 40) = mkRat 19 3 := by
+      rw [Rat.mkRat_eq_div, Rat.mkRat_eq_div]; norm_num
+    rw [hrem]
+    have hk : ratCeilNat (mkRat 19 3) = 7 := rfl
+    rw [hk]
+    unfold cfgWitness5; norm_num
+  have hcert_true : checkConfigCert cfgWitness5 (75 / 76) = true := by
+    unfold checkConfigCert
+    dsimp only
+    have haeff_mk : cfgWitness5.a_eff = mkRat 3 40 := by
+      rw [haeff_q, Rat.mkRat_eq_div]; norm_num
+    rw [haeff_mk, hbeta_q, hkap_q, hflr_q]
+    have hden40 : (mkRat 3 40).den = 40 := rfl
+    have hnum3 : (mkRat 3 40).num.toNat = 3 := rfl
+    rw [hden40, hnum3]
+    have hda_ne0 : (cfgWitness5.d_a == 0) = false := by
+      rw [beq_eq_false_iff_ne]; unfold cfgWitness5; norm_num
+    rw [hda_ne0]
+    simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
+    refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨by unfold cfgWitness5; norm_num,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5 RatConfig.a_tgt; norm_num⟩,
+      by unfold cfgWitness5 RatConfig.a_tgt; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by rw [Rat.mkRat_eq_div]; unfold cfgWitness5; norm_num⟩,
+      by norm_num⟩,
+      by norm_num⟩,
+      by norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
+      by have hB1 : cfgWitness5.B_max = 1 := rfl
+         have hho15 : cfgWitness5.h_handoff = 15 / 2 := rfl
+         rw [hB1, hho15]
+         linarith [hphi_q]⟩,
+      by unfold cfgWitness5; norm_num⟩
+  have hsound := thm12a_checkConfigCert_sound cfgWitness5 (75 / 76) hcert_true
+  -- Cast helper equations linking `cfgWitness5` fields directly to Witness 5 real literals
+  have ham_eq : (cfgWitness5.a_max : ℝ) = 1 / 50 := by unfold cfgWitness5; norm_num
+  have hga_eq : (cfgWitness5.g_aci : ℝ) = 1 / 250 := by unfold cfgWitness5; norm_num
+  have hat_eq : (cfgWitness5.a_tgt : ℝ) = 1 / 20 := by unfold cfgWitness5 RatConfig.a_tgt; norm_num
+  have hgact_eq : (cfgWitness5.g_act : ℝ) = 1 / 5 := by unfold cfgWitness5; norm_num
+  have hgbak_eq : (cfgWitness5.g_bak : ℝ) = 1 / 20 := by unfold cfgWitness5; norm_num
+  have hB_eq : (cfgWitness5.B_max : ℝ) = 1 := by unfold cfgWitness5; norm_num
+  have hmb_eq : (cfgWitness5.m_buf : ℝ) = 9 := by unfold cfgWitness5; norm_num
+  have hda_eq : (cfgWitness5.d_a : ℝ) = 1 / 10000 := by unfold cfgWitness5; norm_num
+  have hdh_eq : (cfgWitness5.d_h : ℝ) = 1 / 40 := by unfold cfgWitness5; norm_num
+  have hfl_eq : (cfgWitness5.h_floor_reactive : ℝ) = 133 / 40 := by
+    unfold cfgWitness5 RatConfig.h_floor_reactive; norm_num
+  have hho_eq : (cfgWitness5.h_handoff : ℝ) = 15 / 2 := by unfold cfgWitness5; norm_num
+  have hM_eq : cfgWitness5.M = 6 := rfl
+  have htd_eq : cfgWitness5.tau_d = 2 := rfl
+  have hsound_rw :
+      ((0 : ℝ) < 1 / 50 ∧ (0 : ℝ) < 1 / 250 ∧ (0 : ℝ) < 1 / 20 ∧ (1 / 20 : ℝ) < 1) ∧
+      ((0 : ℝ) < 1 / 20 ∧ (1 / 20 : ℝ) < 1 / 5 ∧ (1 / 5 : ℝ) < 1 ∧ (0 : ℝ) < 1) ∧
+      ((0 : ℝ) ≤ 1 / 10000 ∧ (1 / 10000 : ℝ) < 1 / 50 ∧
+        (1 / 10000 : ℝ) < (1 / 250) * (1 / 20) ∧ (1 / 10000 : ℝ) < (1 / 250) * (1 - 1 / 20) ∧
+        (0 : ℝ) ≤ 1 / 40) ∧
+      (((2 : ℕ) : ℝ) * (1 / 250) + 1 / 10000 < 1 / 50) ∧
+      (((6 : ℕ) : ℝ) * (1 - (1 / 20 + (1 / 10000 : ℝ) / (1 / 250))) ≤ (1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) ∧
+      ((1 / 40 : ℝ) < (1 / 20) * (9 - 133 / 40) ∧
+        (133 / 40 : ℝ) + 1 * phiTwoRateClosed (1 / 5) (1 / 20) (1 / 20 + (1 / 10000 : ℝ) / (1 / 250))
+          ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6 ≤ 15 / 2 ∧
+        (15 / 2 : ℝ) < 9 - (1 / 40 : ℝ) / (1 / 20) ∧
+        9 - (1 / 40 : ℝ) / (1 / 20) ≥ (133 / 40 : ℝ) + 1 * phiTwoRateClosed (1 / 5) (1 / 20)
+          (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6) := by
+    dsimp only at hsound
+    rw [ham_eq, hga_eq, hat_eq, hgact_eq, hgbak_eq, hB_eq, hmb_eq, hda_eq, hdh_eq, hfl_eq, hho_eq, hM_eq, htd_eq] at hsound
+    exact ⟨hsound.1, hsound.2.1, hsound.2.2.2.1, hsound.2.2.2.2.1.1, hsound.2.2.2.2.2.1, hsound.2.2.2.2.2.2.2⟩
+  rcases hsound_rw with ⟨⟨ham, hga, hat_p, hat_lt⟩, ⟨hgb_p, hgb_lt, hga_lt, hB_p⟩,
+    ⟨hda_nn, hda_am, hda_lo, hda_hi, hdh_nn⟩, hcap_s, hM_b, ⟨hdh_lt, hho_lo, hho_hi, hbuf_cert⟩⟩
+  -- (1) Coupled delay-rounding Credit-Escrow (`thm11c`)
+  have h11c_all : ∀ (a_conf eta : ℕ → ℝ) (act err_true ack err_obs p_in P_in : ℕ → ℕ),
+      -(1 / 250 : ℝ) * (1 - 1 / 20) - 1 / 10000 < a_conf 0 →
+      a_conf 0 ≤ 1 / 50 + 1 / 10000 →
+      p_in 0 = 0 →
+      (∀ t, p_in (t + 1) + ack t = p_in t + act t) →
+      (∀ t, P_in (t + 1) + err_obs t = P_in t + err_true t) →
+      (∀ t, err_obs t ≤ ack t) →
+      (∀ t, P_in t ≤ p_in t) →
+      (∀ t, p_in t ≤ inFlightCount 2 act t) →
+      (∀ t, act t = if 0 < a_conf t - (1 / 250 : ℝ) * (p_in t : ℝ) then 1 else 0) →
+      (∀ t, err_true t ≤ act t) →
+      (∀ t, |eta t| ≤ (1 / 10000 : ℝ)) →
+      (∀ t, a_conf (t + 1) = sbAciStep (1 / 50) (1 / 250) (1 / 20) (a_conf t) (err_obs t : ℝ) + eta t) →
+      (∀ s k : ℕ,
+        (((Finset.range k).sum (fun j => err_true (s + j)) : ℕ) : ℤ) ≤
+          suffixCap (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) k) ∧
+      (∀ s : ℕ, ∃ k ≤ (39 : ℕ), act (s + k) = 1) := by
+    intro a_conf eta act err_true ack err_obs p_in P_in h0l h0h hp0 hps hPs hoa hPp hlag hact herr heta hstep
+    have h := thm11c_coupled_delay_rounding_escrow (1 / 50) (1 / 250) (1 / 20) (1 / 10000) 2 39
+      ham hga hat_p hat_lt hda_nn hda_am hda_lo hda_hi (le_of_lt hcap_s) (by norm_num)
+      a_conf eta act err_true ack err_obs p_in P_in h0l h0h hp0 hps hPs hoa hPp hlag hact herr heta hstep
+    exact ⟨h.2.2.2.2.1, h.2.2.2.2.2⟩
+  -- (2) Sharpness CEX at exact equality `a_max = 81/10000`
+  have h11c_cex : ∃ a_conf eta : ℕ → ℝ, ∃ act err_true ack err_obs p_in P_in : ℕ → ℕ,
+      a_conf 0 = (81 / 10000 : ℝ) ∧
+      (∀ t, err_true t = 0) ∧ (∀ t, |eta t| ≤ (1 / 10000 : ℝ)) ∧
+      p_in 0 = 0 ∧
+      (∀ t, p_in (t + 1) + ack t = p_in t + act t) ∧
+      (∀ t, P_in (t + 1) + err_obs t = P_in t + err_true t) ∧
+      (∀ t, err_obs t ≤ ack t) ∧
+      (∀ t, P_in t ≤ p_in t) ∧
+      (∀ t, p_in t ≤ inFlightCount 2 act t) ∧
+      (∀ t, act t = if 0 < a_conf t - (1 / 250 : ℝ) * (p_in t : ℝ) then 1 else 0) ∧
+      (∀ t, err_true t ≤ act t) ∧
+      (∀ t, a_conf (t + 1) = sbAciStep (81 / 10000) (1 / 250) (1 / 20) (a_conf t) (err_obs t : ℝ) + eta t) ∧
+      (∀ t < 2, act t = 1) ∧
+      a_conf 2 - (1 / 250 : ℝ) * (p_in 2 : ℝ) ≤ 0 ∧ act 2 = 0 := by
+    have h := thm11c_coupled_cap_violation_cex (81 / 10000) (1 / 250) (1 / 20) (1 / 10000) 2
+      (by norm_num) hga (by norm_num) hda_lo hda_hi (by norm_num) (by norm_num)
+    rcases h.2 with ⟨ac, et, act, etr, ack, eo, pin, Pin, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, _⟩
+    exact ⟨ac, et, act, etr, ack, eo, pin, Pin, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
+  -- (3) Outbound actuation lag at non-trivial `t_cmd = 1, tau_act = 2`
+  have h11d_all := (thm11d_outbound_actuation_lag_reserve_shift (1 / 4) 1 (1 / 40) 1 2
+    hB_p hdh_nn (by norm_num)).2.1
+  -- (4) Affine reserve-floor lifting (`thm10d-1`) on `cfgWitness5`
+  have h10d_lift : ∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+      (∀ t, err t ≤ 1) →
+      (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤
+        suffixCap (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) k) →
+      (∀ t, err t = 1 → h (t + 1) ≥ (1 - 1 / 5 : ℝ) * h t + (1 / 5 : ℝ) * 9 - 1 - 1 / 40) →
+      (∀ t, err t = 0 → h (t + 1) ≥ (1 - 1 / 20 : ℝ) * h t + (1 / 20 : ℝ) * 9 - 1 / 40) →
+      h 0 ≥ (133 / 40 : ℝ) + 1 * phiTwoRateClosed (1 / 5) (1 / 20)
+        (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6 →
+      ∀ T : ℕ, h T ≥ (133 / 40 : ℝ) := by
+    intro h err hbin hsuf hact hnon hh0
+    exact thm10d_affine_zoh_reserve_lifting (1 / 20 + (1 / 10000 : ℝ) / (1 / 250))
+      ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) (1 / 5) (1 / 20) 9 1 (1 / 40) (133 / 40) 6
+      (by norm_num) (by norm_num) hgb_p hgb_lt hga_lt (le_of_lt hB_p) hdh_nn hdh_lt hM_b
+      h err hbin hsuf hact hnon hh0 hbuf_cert
+  -- (5) Perturbed staging escape + deadlock directly from `h_dead 0 = 133/40`
+  have h10d_esc : ∀ (h : ℕ → ℝ),
+      (133 / 40 : ℝ) ≤ h 0 →
+      (∀ t, h t < (15 / 2 : ℝ) → h (t + 1) ≥ (1 - 1 / 20 : ℝ) * h t + (1 / 20 : ℝ) * 9 - 1 / 40) →
+      ∃ K_min : ℕ,
+        (1 - 1 / 20 : ℝ) ^ K_min * ((9 - (1 / 40 : ℝ) / (1 / 20 : ℝ)) - 133 / 40) ≤
+          (9 - (1 / 40 : ℝ) / (1 / 20 : ℝ)) - 15 / 2 ∧
+        (0 < K_min →
+          (9 - (1 / 40 : ℝ) / (1 / 20 : ℝ)) - 15 / 2 <
+            (1 - 1 / 20 : ℝ) ^ (K_min - 1) * ((9 - (1 / 40 : ℝ) / (1 / 20 : ℝ)) - 133 / 40)) ∧
+        ∃ k ≤ K_min, (15 / 2 : ℝ) ≤ h k := by
+    intro h hh0 hrec
+    exact ((thm10d_perturbed_staging_escape_and_deadlock (1 / 20) 9 (1 / 40) (133 / 40) (15 / 2)
+      hdh_nn).1 ⟨hgb_p, by norm_num, by norm_num, hho_hi⟩ h hh0 hrec).2
+  have h10d_dead := (thm10d_perturbed_staging_escape_and_deadlock (1 / 20) 9 (1 / 40) (133 / 40)
+    (9 - (1 / 40 : ℝ) / (1 / 20 : ℝ)) hdh_nn).2.1 ⟨hgb_p, by norm_num, by norm_num, le_refl _⟩
+  -- (6) Unified perturbed flushed-pipeline delayed 3-mode composite safety (`thm10e`)
+  have h10e_all : ∀ (mode : ℕ → CompositeMode) (a_conf eta h : ℕ → ℝ)
+      (err_true act ack err_obs p_in P_in : ℕ → ℕ),
+      (133 / 40 : ℝ) ≤ h 0 →
+      (∀ t, mode t = CompositeMode.simplex → (133 / 40 : ℝ) ≤ h t → (133 / 40 : ℝ) ≤ h (t + 1)) →
+      (∀ t, mode t = CompositeMode.staging → h (t + 1) ≥ (1 - 1 / 20 : ℝ) * h t + (1 / 20 : ℝ) * 9 - 1 / 40) →
+      (∀ t, mode t = CompositeMode.aci → p_in (t + 1) + ack t = p_in t + act t) →
+      (∀ t, mode t = CompositeMode.aci → P_in (t + 1) + err_obs t = P_in t + err_true t) →
+      (∀ t, mode t = CompositeMode.aci → err_true t ≤ act t) →
+      (∀ t, mode t = CompositeMode.aci → err_obs t ≤ ack t) →
+      (∀ t, mode t = CompositeMode.aci → P_in t ≤ p_in t) →
+      (∀ t, mode t = CompositeMode.aci → p_in t ≤ inFlightCount 2 act t) →
+      (∀ t, mode t = CompositeMode.aci → act t = if 0 < a_conf t - (1 / 250 : ℝ) * (p_in t : ℝ) then 1 else 0) →
+      (∀ t, mode t = CompositeMode.aci → |eta t| ≤ (1 / 10000 : ℝ)) →
+      (∀ t, mode t = CompositeMode.aci → a_conf (t + 1) = sbAciStep (1 / 50) (1 / 250) (1 / 20) (a_conf t) (err_obs t : ℝ) + eta t) →
+      (∀ t, mode t = CompositeMode.aci → err_true t = 1 → h (t + 1) ≥ (1 - 1 / 5 : ℝ) * h t + (1 / 5 : ℝ) * 9 - 1 - 1 / 40) →
+      (∀ t, mode t = CompositeMode.aci → err_true t = 0 → h (t + 1) ≥ (1 - 1 / 20 : ℝ) * h t + (1 / 20 : ℝ) * 9 - 1 / 40) →
+      (mode 0 = CompositeMode.aci →
+        h 0 ≥ (133 / 40 : ℝ) + 1 * phiTwoRateClosed (1 / 5) (1 / 20)
+          (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6 ∧
+        -(1 / 250 : ℝ) * (1 - 1 / 20) - 1 / 10000 < a_conf 0 ∧ a_conf 0 ≤ 1 / 50 + 1 / 10000 ∧ p_in 0 = 0) →
+      (∀ t, mode t ≠ CompositeMode.aci → mode (t + 1) = CompositeMode.aci →
+        h (t + 1) ≥ (133 / 40 : ℝ) + 1 * phiTwoRateClosed (1 / 5) (1 / 20)
+          (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6 ∧
+        -(1 / 250 : ℝ) * (1 - 1 / 20) - 1 / 10000 < a_conf (t + 1) ∧ a_conf (t + 1) ≤ 1 / 50 + 1 / 10000 ∧ p_in (t + 1) = 0) →
+      ∀ t : ℕ, (133 / 40 : ℝ) ≤ h t := by
+    intro mode a_conf eta h err_true act ack err_obs p_in P_in hh0 hsimp hstag hp hP herr hobs hPp hlag hact heta hstep hcact hcnon he0 he
+    exact thm10e_perturbed_flushed_delayed_composite_safety (1 / 50) (1 / 250) (1 / 20)
+      (1 / 5) (1 / 20) 9 1 (1 / 10000) (1 / 40) (133 / 40) 6 2
+      ham hga hat_p hat_lt hgb_p hgb_lt hga_lt (le_of_lt hB_p) hda_nn hda_am hda_lo hda_hi
+      (le_of_lt hcap_s) hdh_nn hdh_lt hM_b hbuf_cert
+      mode a_conf eta h err_true act ack err_obs p_in P_in
+      hh0 hsimp hstag hp hP herr hobs hPp hlag hact heta hstep hcact hcnon he0 he
+  -- (7) Delayed `thm11e` + adapted history `thm9b_adapted` Foster-Lyapunov
+  have h9c := thm9c_constructive_exponent_and_lundberg_root (1 / 50) (1 / 20)
+    (by norm_num) (by norm_num) (by norm_num)
+  set th0 := Real.log (((1 / 20 : ℝ) * (1 - 1 / 50)) / ((1 / 50) * (1 - 1 / 20)))
+  have h11e_del : ∀ (p_fn : List Bool → ℝ), (∀ hist, 0 ≤ p_fn hist ∧ p_fn hist ≤ 1 / 50) →
+      ∀ (T : ℕ), 0 < T → ∀ (hist0 : List Bool),
+        expectedDelayedLockoutCountHist p_fn 5 (1 / 20) T hist0 5 (List.replicate 2 (false, false)) / (T : ℝ) ≤
+          (1 - 1 / 50) * Real.exp (th0 * ((2 : ℕ) : ℝ) * (1 / 20)) /
+            (Real.exp (th0 * (5 - ((2 : ℕ) : ℝ))) +
+              (1 - 1 / 50) * Real.exp (th0 * ((2 : ℕ) : ℝ) * (1 / 20))) := by
+    intro p_fn hp_fn T hT hist0
+    exact (thm11e_delayed_foster_lyapunov_uptime 5 (1 / 20) (1 / 50) th0 2
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) h9c.1 (le_of_lt h9c.2.1)
+      p_fn hp_fn).2.2.2 T hT hist0
+  have h9b_adap : ∀ (p_fn : List Bool → ℝ), (∀ hist, 0 ≤ p_fn hist ∧ p_fn hist ≤ 1 / 50) →
+      ∀ (T : ℕ) (hist0 : List Bool) (b0 : ℝ), b0 ≤ 3 →
+        (Real.exp (th0 * 3) * (1 - Real.exp (-th0 * (1 / 20))) +
+          (1 / 50) * (Real.exp (th0 * (1 - 1 / 20)) - 1)) *
+          expectedLockoutCountHist p_fn 3 (1 / 20) T hist0 b0 ≤
+        (T : ℝ) * ((1 / 50) * (Real.exp (th0 * (1 - 1 / 20)) - 1)) + (lyapV 3 th0 b0 - 1) := by
+    intro p_fn hp_fn T hist0 b0 hb0
+    exact (thm9b_adapted_history_expected_lockout_bound 3 (1 / 20) (1 / 50) th0
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) h9c.1 (le_of_lt h9c.2.1)
+      p_fn hp_fn T hist0 b0 hb0).1
+  -- (8) `thm12b`, `prop8d`, and `abel_summation_concave`
+  have h12b_all : ∀ (s : ExecShieldState) (h_val : ℚ) (sf : Bool) (ack br : ℕ) (eta : ℚ),
+      let res := execStepDispatch cfgWitness5 s h_val sf
+      (((execEObs cfgWitness5 s : ℚ) : ℝ) =
+        (s.a_conf : ℝ) - (cfgWitness5.g_aci : ℝ) * (s.in_flight : ℝ)) ∧
+      (ack ≤ res.1.in_flight →
+        (execSettleTick cfgWitness5 res.1 ack br eta).in_flight + ack = s.in_flight + res.2.2) ∧
+      (s.mode ≠ CompositeMode.aci → res.2.1 = CompositeMode.aci →
+        s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ)) := by
+    intro s h_val sf ack br eta
+    have hr := thm12b_exec_shield_refines_real_model cfgWitness5 s h_val sf ack br eta
+    exact ⟨hr.1, hr.2.2.1, fun hne hmo => ⟨(hr.2.2.2.2.2.2.1 hne hmo).1, (hr.2.2.2.2.2.2.1 hne hmo).2.1⟩⟩
+  have h8d_prop : ∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+      (∀ t, err t ≤ 1) →
+      (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤
+        suffixCap (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) k) →
+      (∀ t, err t = 1 → h (t + 1) ≥ (1 - 1 / 5 : ℝ) * h t + (1 / 5 : ℝ) * 9 - 1) →
+      (∀ t, err t = 0 → (133 / 40 : ℝ) ≤ h t → h (t + 1) ≥ min (8 : ℝ) (h t + (1 / 20 : ℝ) * (8 - 133 / 40))) →
+      h 0 ≥ (133 / 40 : ℝ) + 1 * phiTwoRateClosed (1 / 5) (1 / 20)
+        (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6 →
+      ∀ T : ℕ, h T ≥ (133 / 40 : ℝ) := by
+    intro h err hbin hsuf hact hnon_add hh0
+    have hp8d := (prop8d_distinct_backup_target_and_additive_rate
+      (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20)
+      (1 / 5) 9 8 1 (133 / 40) 6
+      (by norm_num) (by norm_num) (by norm_num) hga_lt (le_of_lt hB_p)
+      (by norm_num) (by norm_num) hM_b).2 ((1 / 20 : ℝ) * (8 - 133 / 40))
+      (by norm_num) (by norm_num)
+    have hgb_eq_div : ((1 / 20 : ℝ) * (8 - 133 / 40)) / (8 - 133 / 40) = 1 / 20 := by norm_num
+    rw [hgb_eq_div] at hp8d
+    exact hp8d.2.2 h err hbin hsuf hact hnon_add hh0 (by linarith [hho_lo])
+  have habel_ex : ∀ (e cap : ℕ → ℕ) (T : ℕ),
+      (∀ j, e j ≤ 1) → (∀ k ≤ T, partialSumNat e k ≤ cap k) →
+      (Finset.range T).sum (fun j => (1 - 1 / 20 : ℝ) ^ j * (1 : ℝ) * (e j : ℝ)) ≤
+        (1 - 1 / 20 : ℝ) ^ T * (cap T : ℝ) +
+          (Finset.range T).sum (fun k => ((1 - 1 / 20 : ℝ) ^ k - (1 - 1 / 20 : ℝ) ^ (k + 1)) * (cap (k + 1) : ℝ)) := by
+    intro e cap T hbin hcap
+    have hc := (abel_summation_concave (fun s => (s : ℝ)) (fun k => (1 - 1 / 20 : ℝ) ^ k) e cap T
+      (by simp) (fun s => by push_cast; linarith) (fun s => by push_cast; linarith)
+      (fun k => by positivity) (fun k => by dsimp only; rw [pow_succ]; nlinarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 - 1 / 20) k])
+      hbin hcap).2.1
+    have hdiff1 : ∀ s : ℕ, ((s + 1 : ℕ) : ℝ) - (s : ℝ) = 1 := fun s => by push_cast; ring
+    simpa [hdiff1] using hc
+  exact ⟨hcert_true, h11c_all, h11c_cex, h11d_all, h10d_lift, ⟨h10d_esc, h10d_dead⟩, h10e_all,
+    ⟨th0, h9c.1, le_of_lt h9c.2.1, h11e_del, h9b_adap⟩, ⟨h12b_all, h8d_prop, habel_ex⟩⟩
 
 end SelfBoundingACICBF

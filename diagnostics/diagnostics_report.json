@@ -346,7 +346,15 @@
       "unsplit_B3_tau2_20k_lockout_pct": 2.92,
       "k_stage_exact_phi": 33,
       "k_stage_rational_witness_3p46": 34,
-      "reference_shield_live_parity_verified": true
+      "reference_shield_live_parity_verified": true,
+      "witness5_coupled_lag_envelope_ok": true,
+      "witness5_40tick_min_h": 5.205708,
+      "witness5_40tick_h_floor": 0.25,
+      "witness5_40tick_zero_crashes": true,
+      "thm11e_delayed_tree_T18_avg_lockout": 6.2e-06,
+      "thm11e_delayed_beff3_bound": 0.007322,
+      "prop8d_additive_200tick_min_h": 4.917504,
+      "thm12a_witness5_phi_upper_rat": 4.138938
     }
   },
   "all_passed": true

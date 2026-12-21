@@ -221,10 +221,19 @@ def _phi_two_rate_dec(
         return min(static_cap, max(phi_unif_act, padded))
 
 
-def _phi_uniform(gamma: float, a_tgt: float, beta: float, M: int) -> float:
-    """High-precision uniform single-rate Abel ceiling (public helper wrapper)."""
+def _phi_uniform(
+    gamma: Number,
+    a_tgt: Number,
+    beta: Number,
+    M: int,
+    *,
+    require_tight_knee: bool = False,
+) -> float:
+    """High-precision uniform single-rate Abel ceiling (prefer exact Fraction/Decimal inputs)."""
     if isinstance(M, bool) or not isinstance(M, int) or M < 0:
         raise ValueError(f"M must be a non-negative integer; got {M}")
+    if not isinstance(require_tight_knee, bool):
+        raise ValueError("require_tight_knee must be a bool")
     g_f = _to_exact_fraction(gamma, "gamma")
     at_f = _to_exact_fraction(a_tgt, "a_tgt")
     b_f = _to_exact_fraction(beta, "beta")
@@ -234,6 +243,16 @@ def _phi_uniform(gamma: float, a_tgt: float, beta: float, M: int) -> float:
         raise ValueError(f"a_tgt must lie in (0, 1); got {a_tgt}")
     if b_f < 0:
         raise ValueError(f"beta must be non-negative; got {beta}")
+    if Fraction(M, 1) * (Fraction(1, 1) - at_f) > b_f:
+        raise ValueError(
+            f"Theorem 4.1 knee guard violated: M*(1-a_tgt) > beta "
+            f"(M={M}, a_tgt={a_tgt}, beta={beta})"
+        )
+    if require_tight_knee and b_f >= Fraction(M + 1, 1) * (Fraction(1, 1) - at_f):
+        raise ValueError(
+            f"Theorem 4.1 tight-knee upper guard violated: beta >= (M+1)*(1-a_tgt) "
+            f"(M={M}, a_tgt={a_tgt}, beta={beta})"
+        )
     return _safe_float_upper(_phi_uniform_dec(g_f, at_f, b_f, M))
 
 
@@ -313,6 +332,21 @@ class EnvelopeResult:
     D_pert: int = 0
     m_eff: Optional[float] = None
     bonferroni_drift_headroom: Optional[bool] = None
+    h_handoff_min: Optional[float] = None
+    coupled_delay_rounding_ok: bool = True
+    static_two_rate_m_buf: Optional[float] = None
+    a_eff_exact: Optional[Fraction] = None
+    beta_exact: Optional[Fraction] = None
+    D_delayed_pert: int = 0
+    tau_act: int = 0
+    h_floor_eff: float = 0.0
+    h_ho_upper: Optional[float] = None
+    k_stage_float64_safe: Optional[bool] = None
+    ieee754_boundary_drift: bool = False
+    h_floor_shutdown: float = 0.0
+    h_floor_reactive: float = 0.0
+    bdp_headroom_2da: bool = False
+    bonferroni_delayed_b_eff_headroom: Optional[bool] = None
 
 
 def compute_safe_envelope(
@@ -329,18 +363,29 @@ def compute_safe_envelope(
     d_a: Number = 0.0,
     d_h: Number = 0.0,
     p_bar_sum: Optional[Number] = None,
+    tau_act: int = 0,
+    reject_float_boundary_drift: bool = False,
+    require_float64_k_stage_margin: bool = False,
 ) -> EnvelopeResult:
-    """Fail-closed parameter synthesizer matching Lean Theorems 3.1-6.2 and Proposition 4.1.
+    """Fail-closed parameter synthesizer matching Lean Theorems 3.1-6.3 and Proposition 4.1.
 
     Note on combined delay and perturbation (`tau_d > 0` and `d_a > 0`):
-    Lean 4 separately mechanizes IEEE-754 threshold rounding (`thm7_*` at
-    `tau_d = 0`) and variable-delay Credit-Escrow (`thm11b_*` at `d_a = 0`).
-    When both `tau_d > 0` and `d_a > 0` are supplied together, the combined
-    regime lies outside the individually mechanized Lean 4 theorems and relies
-    on conservative runtime headroom (`a_max - tau_d * g_aci > 2 * d_a`).
+    Mechanized in Lean 4 by `thm11c_coupled_delay_rounding_escrow` (with exact-equality
+    sharpness `thm11c_coupled_cap_violation_cex` at `a_max <= tau_d * g_aci + d_a`).
+    `compute_safe_envelope` enforces the strict coupled cap `tau_d * g_aci + d_a < a_max`
+    for active clamped-tick dispatch; `D_pert` is the delay-free Credit-Escrow perturbed
+    dwell bound (`thm11c`), `D_delayed_pert` is the conservative raw-delay (non-escrow)
+    perturbed dwell upper bound, `bdp_headroom_strict` checks `thm11c`'s exact threshold
+    `a_max - tau_d * g_aci > d_a`, and `bdp_headroom_2da` exposes the `> 2 * d_a` margin.
     """
     if isinstance(tau_d, bool) or not isinstance(tau_d, int) or tau_d < 0:
         raise ValueError(f"tau_d must be a non-negative integer; got {tau_d}")
+    if isinstance(tau_act, bool) or not isinstance(tau_act, int) or tau_act < 0:
+        raise ValueError(f"tau_act must be a non-negative integer; got {tau_act}")
+    if not isinstance(reject_float_boundary_drift, bool):
+        raise ValueError("reject_float_boundary_drift must be a bool")
+    if not isinstance(require_float64_k_stage_margin, bool):
+        raise ValueError("require_float64_k_stage_margin must be a bool")
 
     g_act_f = _to_exact_fraction(g_act, "g_act")
     g_bak_f = _to_exact_fraction(g_bak, "g_bak")
@@ -372,6 +417,10 @@ def compute_safe_envelope(
         raise ValueError(f"p_bar_sum must lie in [0, 1]; got {p_bar_sum}")
 
     # Theorem 3.4 rounding guards on ACI perturbation d_a
+    def _dec_intent(v: Number) -> Fraction:
+        return Fraction(str(v)) if isinstance(v, float) else _to_exact_fraction(v, "param")
+
+    ieee754_drift_reasons: list[str] = []
     if d_a_f > 0:
         if d_a_f >= g_aci_f * a_tgt_f or d_a_f >= g_aci_f * (1 - a_tgt_f):
             raise ValueError(
@@ -379,6 +428,21 @@ def compute_safe_envelope(
             )
         if d_a_f >= a_max_f:
             raise ValueError(f"Theorem 3.4(2) guard violated: d_a={d_a} must be < a_max={a_max}")
+        if any(isinstance(v, float) for v in (d_a, g_aci, a_tgt)):
+            try:
+                da_dec_f = _dec_intent(d_a)
+                ga_dec_f = _dec_intent(g_aci)
+                at_dec_f = _dec_intent(a_tgt)
+                if da_dec_f >= ga_dec_f * at_dec_f or da_dec_f >= ga_dec_f * (1 - at_dec_f):
+                    ieee754_drift_reasons.append("d_a >= g_aci*min(a_tgt, 1-a_tgt)")
+            except (ValueError, ZeroDivisionError):
+                pass
+        if any(isinstance(v, float) for v in (d_a, a_max)):
+            try:
+                if _dec_intent(d_a) >= _dec_intent(a_max):
+                    ieee754_drift_reasons.append("d_a >= a_max")
+            except (ValueError, ZeroDivisionError):
+                pass
 
     a_eff_f = a_tgt_f + d_a_f / g_aci_f
     a_live_f = a_tgt_f - d_a_f / g_aci_f
@@ -388,13 +452,43 @@ def compute_safe_envelope(
         raise ValueError(
             f"Credit-Escrow guard violated: B={_safe_float_exact(B_tokens_f):.6g} < tau_d={tau_d}"
         )
+    if tau_d > 0 and any(isinstance(v, float) for v in (a_max, g_aci)):
+        try:
+            if _dec_intent(a_max) < Fraction(tau_d, 1) * _dec_intent(g_aci):
+                ieee754_drift_reasons.append("a_max < tau_d*g_aci")
+        except (ValueError, ZeroDivisionError):
+            pass
+    coupled_ok = (
+        (Fraction(tau_d, 1) * g_aci_f + d_a_f < a_max_f)
+        if (tau_d > 0 and d_a_f > 0)
+        else (Fraction(tau_d, 1) * g_aci_f + d_a_f <= a_max_f)
+    )
+    if tau_d > 0 and d_a_f > 0 and not coupled_ok:
+        raise ValueError(
+            f"Strict coupled delay-rounding cap guard violated: tau_d*g_aci + d_a >= a_max "
+            f"(tau_d={tau_d}, g_aci={_safe_float_exact(g_aci_f):.6g}, d_a={_safe_float_exact(d_a_f):.6g}, a_max={_safe_float_exact(a_max_f):.6g})"
+        )
+    if tau_d > 0 and d_a_f > 0 and any(isinstance(v, float) for v in (g_aci, d_a, a_max)):
+        try:
+            if Fraction(tau_d, 1) * _dec_intent(g_aci) + _dec_intent(d_a) >= _dec_intent(a_max):
+                ieee754_drift_reasons.append("tau_d*g_aci + d_a >= a_max")
+        except (ValueError, ZeroDivisionError):
+            pass
 
     # Conservative post-clamp beta_eff = B + 1 - a_tgt covers both pre- and post-clamp (Thm 3.4)
     beta_f = B_tokens_f + 1 - a_tgt_f
     M = _floor_frac(beta_f / (1 - a_eff_f))
     B_eff_f = B_tokens_f - tau_d
     D_0 = _ceil_frac((1 - a_tgt_f) / a_tgt_f)
-    D_pert = _ceil_frac((g_aci_f * (1 - a_tgt_f) + d_a_f) / (g_aci_f * a_tgt_f - d_a_f))
+    step_lo_f = g_aci_f * a_tgt_f - d_a_f
+    trough_one_f = g_aci_f * (1 - a_tgt_f) + d_a_f
+    D_pert = _ceil_frac(trough_one_f / step_lo_f)
+    # Conservative raw-delay (non-escrow) perturbed dwell upper bound; Credit-Escrow obeys D_pert (Thm 6.3(1))
+    D_delayed_pert = (
+        D_pert
+        if tau_d == 0
+        else tau_d + _ceil_frac((Fraction(tau_d + 1, 1) * trough_one_f) / step_lo_f)
+    )
     # Liveness/anti-chatter headroom under worst-case downward perturbation eta = -d_a
     headroom_f = a_max_f - tau_d * g_aci_f - d_a_f
     k_tol_eff = (
@@ -402,6 +496,32 @@ def compute_safe_envelope(
         if headroom_f > 0
         else 0
     )
+    if any(isinstance(v, float) for v in (a_max, g_aci, a_tgt, d_a)):
+        try:
+            am_dec = _dec_intent(a_max)
+            ga_dec = _dec_intent(g_aci)
+            at_dec = _dec_intent(a_tgt)
+            da_dec = _dec_intent(d_a)
+            if ga_dec > 0 and Fraction(0) < at_dec < Fraction(1):
+                a_eff_dec = at_dec + da_dec / ga_dec
+                a_live_dec = at_dec - da_dec / ga_dec
+                if a_eff_dec < Fraction(1):
+                    beta_dec = am_dec / ga_dec + Fraction(1) - at_dec
+                    M_dec = _floor_frac(beta_dec / (Fraction(1) - a_eff_dec))
+                    if M != M_dec:
+                        ieee754_drift_reasons.append("M_knee_decimal_intent")
+                if a_live_dec < Fraction(1):
+                    hr_dec = am_dec - Fraction(tau_d, 1) * ga_dec - da_dec
+                    k_tol_dec = (
+                        max(0, _ceil_frac(hr_dec / (ga_dec * (Fraction(1) - a_live_dec))) - 1)
+                        if hr_dec > 0
+                        else 0
+                    )
+                    if k_tol_eff > k_tol_dec:
+                        ieee754_drift_reasons.append("k_tol_eff_decimal_intent")
+                        k_tol_eff = k_tol_dec
+        except (ValueError, ZeroDivisionError):
+            pass
 
     # Theorem 3.4(3) / Theorem 4.4(3) barrier rounding effective target margin m_eff
     m_eff_f: Optional[Fraction] = m_buf_f
@@ -414,42 +534,188 @@ def compute_safe_envelope(
             raise ValueError(
                 f"Theorem 4.4(3) barrier-rounding guard violated: d_h={d_h} >= g_bak*m_buf"
             )
+        if any(isinstance(v, float) for v in (d_h, g_bak, m_buf)):
+            try:
+                if _dec_intent(d_h) >= _dec_intent(g_bak) * _dec_intent(m_buf):
+                    ieee754_drift_reasons.append("d_h >= g_bak*m_buf")
+            except (ValueError, ZeroDivisionError):
+                pass
         m_eff_f = m_buf_f - d_h_f / g_bak_f
 
+    # Zero-delay Theorem 5.2 / Corollary 5.1 drift headroom requires tau_d == 0 and d_a == 0,
+    # with r <= B_tokens and 0 < p_bar_sum < a_tgt. Delayed Credit-Escrow readiness (tau_d > 0,
+    # d_a == 0) is exposed separately via bonferroni_delayed_b_eff_headroom.
+    bonf_ok: Optional[bool] = None
+    bonf_delayed_ok: Optional[bool] = None
+    if p_bar_f is not None:
+        bonf_ok = (
+            tau_d == 0
+            and d_a_f == 0
+            and Fraction(0, 1) < p_bar_f < a_tgt_f
+            and a_tgt_f <= B_eff_f
+        )
+        bonf_delayed_ok = (
+            tau_d > 0
+            and d_a_f == 0
+            and Fraction(0, 1) < p_bar_f < a_tgt_f
+            and B_eff_f >= a_tgt_f
+        )
+        if bonf_ok and any(isinstance(v, float) for v in (p_bar_sum, a_tgt, g_aci, a_max)):
+            try:
+                pb_dec = _dec_intent(p_bar_sum)
+                at_dec = _dec_intent(a_tgt)
+                ga_dec = _dec_intent(g_aci)
+                am_dec = _dec_intent(a_max)
+                b_eff_dec = am_dec / ga_dec - Fraction(tau_d, 1)
+                if not (Fraction(0, 1) < pb_dec < at_dec and at_dec <= b_eff_dec):
+                    ieee754_drift_reasons.append("bonferroni_drift_headroom_decimal_intent")
+                    bonf_ok = False
+            except (ValueError, ZeroDivisionError):
+                pass
+        if bonf_delayed_ok and any(isinstance(v, float) for v in (p_bar_sum, a_tgt, g_aci, a_max)):
+            try:
+                pb_dec = _dec_intent(p_bar_sum)
+                at_dec = _dec_intent(a_tgt)
+                ga_dec = _dec_intent(g_aci)
+                am_dec = _dec_intent(a_max)
+                b_eff_dec = am_dec / ga_dec - Fraction(tau_d, 1)
+                if not (Fraction(0, 1) < pb_dec < at_dec and b_eff_dec >= at_dec):
+                    ieee754_drift_reasons.append("bonferroni_delayed_b_eff_headroom_decimal_intent")
+                    bonf_delayed_ok = False
+            except (ValueError, ZeroDivisionError):
+                pass
+
+    h_floor_shutdown_f = h_floor_f + Fraction(tau_act, 1) * (B_max_f + d_h_f)
+    h_floor_reactive_f = (
+        h_floor_f + Fraction(tau_act + 1, 1) * (B_max_f + d_h_f)
+        if tau_act > 0
+        else h_floor_f
+    )
+    h_floor_eff_f = h_floor_reactive_f
+    h_ho_upper_f64: Optional[float] = None
     if g_bak_f == 0:
         phi_dec: Optional[Decimal] = None
         phi = float("inf")
         h_ho_dec: Optional[Decimal] = None
+        h_ho_upper_f64 = float("inf")
+        h_handoff_min = float("inf")
         min_m_buf = float("inf")
+        static_two_rate_m_buf = float("inf")
     else:
         phi_dec = _phi_two_rate_dec(g_act_f, g_bak_f, a_eff_f, beta_f, M)
         phi = _safe_float_upper(phi_dec)
         with localcontext() as ctx:
             ctx.prec = max(96, _DEC_BASE_PREC)
-            h_ho_dec = _dec_from_frac(h_floor_f) + _dec_from_frac(B_max_f) * phi_dec
-            # Theorem 4.4(3): nominal m_buf must cover h_floor + B_max*Phi + d_h/g_bak
+            h_ho_dec = _dec_from_frac(h_floor_eff_f) + _dec_from_frac(B_max_f) * phi_dec
+            # Theorem 4.4(3) + outbound actuation lag reserve shift (tau_act * (B_max + d_h))
             min_m_buf_dec = h_ho_dec + _dec_from_frac(d_h_f / g_bak_f)
+        h_ho_upper_f64 = _safe_float_upper(h_ho_dec)
+        h_handoff_min = h_ho_upper_f64
         min_m_buf = _safe_float_upper(min_m_buf_dec)
+        static_two_rate_m_buf = _safe_float_upper(h_floor_eff_f + B_max_f / g_act_f + d_h_f / g_bak_f)
+
+    def _check_f64_k_stage_progress(target_h_f64: float) -> tuple[bool, float]:
+        if m_eff_f is None or m_buf_f is None:
+            return False, float("inf")
+        try:
+            m_eff_64 = _safe_float_exact(m_eff_f)
+            m_buf_64 = float(m_buf_f)
+            d_h_64 = float(d_h_f)
+            g_bak_64 = float(g_bak_f)
+        except OverflowError:
+            return False, float("inf")
+        if (
+            not all(math.isfinite(x) for x in (target_h_f64, m_eff_64, m_buf_64, d_h_64, g_bak_64))
+            or g_bak_64 <= 0.0
+            or (1.0 - g_bak_64) >= 1.0
+        ):
+            return False, float("inf")
+        scale = max(1.0, abs(target_h_f64), abs(g_bak_64 * m_buf_64), abs(d_h_64))
+        ulp_gap_val = 32.0 * math.ulp(scale) / g_bak_64
+        h_prev = math.nextafter(target_h_f64, -math.inf)
+        f64_next = (1.0 - g_bak_64) * h_prev + g_bak_64 * m_buf_64 - d_h_64
+        ok_step = bool(
+            math.isfinite(ulp_gap_val)
+            and math.isfinite(f64_next)
+            and m_eff_64 > target_h_f64 + ulp_gap_val
+            and f64_next > h_prev
+            and f64_next >= target_h_f64
+        )
+        return ok_step, ulp_gap_val
 
     K_stage: Optional[int] = None
-    if m_eff_f is not None and g_bak_f > 0 and h_ho_dec is not None:
+    k_stage_f64_safe: Optional[bool] = None
+    if m_eff_f is not None and g_bak_f > 0 and h_ho_dec is not None and h_ho_upper_f64 is not None:
         K_stage = _compute_k_stage_dec(m_eff_f, g_bak_f, h_ho_dec)
+        if K_stage is not None:
+            k_stage_f64_safe, ulp_gap = _check_f64_k_stage_progress(h_ho_upper_f64)
+        else:
+            k_stage_f64_safe = False
+            ulp_gap = float("inf")
+        if require_float64_k_stage_margin and not k_stage_f64_safe:
+            raise ValueError(
+                f"Float64 K_stage ULP stall or cancellation risk: m_eff={_safe_float_exact(m_eff_f)!r} "
+                f"vs h_ho={h_ho_upper_f64!r} (required margin > {ulp_gap:.3e})"
+            )
 
     v1_h_gate: Optional[float] = None
     v1_rho_min: Optional[float] = None
     v1_K_rec: Optional[int] = None
     if (
         m_eff_f is not None
-        and B_max_f + h_floor_f < m_eff_f
-        and g_act_f * (m_eff_f - h_floor_f) < B_max_f
+        and B_max_f + h_floor_eff_f < m_eff_f
+        and g_act_f * (m_eff_f - h_floor_eff_f) < B_max_f
     ):
-        v1_h_gate = _safe_float_upper((B_max_f + h_floor_f - g_act_f * m_eff_f) / (1 - g_act_f))
-        v1_rho_min = _safe_float_exact(g_act_f * (m_eff_f - h_floor_f) / B_max_f)
-        v1_K_rec = _compute_v1_k_rec_exact(g_act_f, m_eff_f, B_max_f, h_floor_f)
+        prop41_dec_ok = True
+        if any(isinstance(v, float) for v in (g_act, g_bak, B_max, m_buf, h_floor, d_h)):
+            try:
+                ga_dec = _dec_intent(g_act)
+                gb_dec = _dec_intent(g_bak)
+                bm_dec = _dec_intent(B_max)
+                mb_dec = _dec_intent(m_buf)
+                hf_dec = _dec_intent(h_floor)
+                dh_dec = _dec_intent(d_h)
+                me_dec = mb_dec - (dh_dec / gb_dec if dh_dec > 0 else Fraction(0))
+                shift_mul = Fraction(tau_act + 1, 1) if tau_act > 0 else Fraction(0, 1)
+                hfe_dec = hf_dec + shift_mul * (bm_dec + dh_dec)
+                if not (bm_dec + hfe_dec < me_dec and ga_dec * (me_dec - hfe_dec) < bm_dec):
+                    ieee754_drift_reasons.append("prop41_reserve_floor_decimal_intent")
+                    prop41_dec_ok = False
+            except (ValueError, ZeroDivisionError):
+                pass
+        if prop41_dec_ok:
+            v1_h_gate = _safe_float_upper((B_max_f + h_floor_eff_f - g_act_f * m_eff_f) / (1 - g_act_f))
+            v1_rho_min = _safe_float_exact(g_act_f * (m_eff_f - h_floor_eff_f) / B_max_f)
+            v1_K_rec = _compute_v1_k_rec_exact(g_act_f, m_eff_f, B_max_f, h_floor_eff_f)
 
-    # Drift headroom must hold against worst-case downward perturbation a_live = a_tgt - d_a/g_aci
-    bonf_ok: Optional[bool] = (p_bar_f < a_live_f) if p_bar_f is not None else None
-    bdp_strict = (a_max_f - tau_d * g_aci_f > 2 * d_a_f)
+    bdp_strict = (a_max_f - tau_d * g_aci_f > d_a_f)
+    if bdp_strict and any(isinstance(v, float) for v in (a_max, g_aci, d_a)):
+        try:
+            if not (_dec_intent(a_max) - Fraction(tau_d, 1) * _dec_intent(g_aci) > _dec_intent(d_a)):
+                ieee754_drift_reasons.append("bdp_headroom_strict_decimal_intent")
+                bdp_strict = False
+        except (ValueError, ZeroDivisionError):
+            pass
+
+    bdp_2da = (a_max_f - tau_d * g_aci_f > 2 * d_a_f)
+    if bdp_2da and any(isinstance(v, float) for v in (a_max, g_aci, d_a)):
+        try:
+            if not (_dec_intent(a_max) - Fraction(tau_d, 1) * _dec_intent(g_aci) > 2 * _dec_intent(d_a)):
+                ieee754_drift_reasons.append("bdp_headroom_2da_decimal_intent")
+                bdp_2da = False
+        except (ValueError, ZeroDivisionError):
+            pass
+
+    ieee754_drift = bool(ieee754_drift_reasons)
+    if ieee754_drift:
+        msg_drift = (
+            "IEEE-754 binary64 boundary drift detected: decimal intent violated ("
+            + ", ".join(ieee754_drift_reasons)
+            + ") via float64 representation."
+        )
+        if reject_float_boundary_drift:
+            raise ValueError(msg_drift)
+        warnings.warn(msg_drift, UserWarning, stacklevel=2)
 
     return EnvelopeResult(
         B_tokens=_safe_float_exact(B_tokens_f),
@@ -458,7 +724,7 @@ def compute_safe_envelope(
         M_knee=M,
         phi_closed=phi,
         min_m_buf=min_m_buf,
-        static_m_buf=_safe_float_upper(h_floor_f + B_max_f / g_act_f + d_h_f / g_act_f),
+        static_m_buf=_safe_float_upper(h_floor_eff_f + B_max_f / g_act_f + d_h_f / g_act_f),
         D_0=D_0,
         k_tol_eff=k_tol_eff,
         K_stage=K_stage,
@@ -470,18 +736,36 @@ def compute_safe_envelope(
         D_pert=D_pert,
         m_eff=_safe_float_exact(m_eff_f) if m_eff_f is not None else None,
         bonferroni_drift_headroom=bonf_ok,
+        h_handoff_min=h_handoff_min,
+        coupled_delay_rounding_ok=coupled_ok,
+        static_two_rate_m_buf=static_two_rate_m_buf,
+        a_eff_exact=a_eff_f,
+        beta_exact=beta_f,
+        D_delayed_pert=D_delayed_pert,
+        tau_act=tau_act,
+        h_floor_eff=_safe_float_exact(h_floor_eff_f),
+        h_ho_upper=h_ho_upper_f64,
+        k_stage_float64_safe=k_stage_f64_safe,
+        ieee754_boundary_drift=ieee754_drift,
+        h_floor_shutdown=_safe_float_exact(h_floor_shutdown_f),
+        h_floor_reactive=_safe_float_exact(h_floor_reactive_f),
+        bdp_headroom_2da=bdp_2da,
+        bonferroni_delayed_b_eff_headroom=bonf_delayed_ok,
     )
 
 
 class SelfBoundingShield:
-    """O(1) exact-Fraction ACK-tracked Credit-Escrow, 3-mode automaton, and V1 reserve-floor shield."""
+    """O(1) exact-Fraction ACK-tracked Credit-Escrow, 3-mode automaton, and Proposition 4.1 reserve-floor shield."""
 
     __slots__ = (
         "a_max", "g_aci", "a_tgt", "tau_d", "g_act", "g_bak", "B_max", "m_buf",
-        "h_floor", "h_handoff", "d_a", "d_h", "in_flight", "mode", "lag_fault",
+        "h_floor", "h_floor_raw", "h_floor_shutdown", "h_floor_reactive",
+        "h_handoff", "d_a", "d_h", "tau_act", "in_flight", "mode", "lag_fault",
         "_tick_open", "_pending_act", "_act_ring", "_ring_pos", "_window_act",
         "_a_max_f", "_g_aci_f", "_a_tgt_f", "_g_act_f", "_g_bak_f", "_B_max_f",
-        "_m_buf_f", "_h_floor_f", "_h_handoff_f", "_d_a_f", "_d_h_f", "_a_conf_f",
+        "_m_buf_f", "_h_floor_f", "_h_floor_shutdown_f", "_h_floor_reactive_f",
+        "_h_handoff_f", "_d_a_f", "_d_h_f", "_a_conf_f",
+        "_zero_drift_aci_blocked", "_allow_unbounded_zero_drift_aci",
     )
 
     def __init__(
@@ -499,18 +783,50 @@ class SelfBoundingShield:
         h_handoff: Optional[Number] = None,
         d_a: Number = Fraction(0, 1),
         d_h: Number = Fraction(0, 1),
+        tau_act: int = 0,
+        reject_float_boundary_drift: bool = False,
+        require_float64_k_stage_margin: bool = False,
+        allow_unbounded_zero_drift_aci: bool = False,
     ) -> None:
         """Initialize the O(1) exact-Fraction runtime shield.
 
+        Note on outbound actuation lag (`tau_act > 0`):
+        When `tau_act > 0`, Credit-Escrow feedback tracking requires `tau_d >= tau_act`
+        so unexecuted outbound commands remain tracked inside `in_flight`.
+        `self.h_floor_raw` stores the unshifted caller floor `h_floor`,
+        `self.h_floor_shutdown = h_floor + tau_act * (B_max + d_h)` is the one-shot
+        pre-commanded `t_cmd = 0` permanent shutdown floor (Theorem 6.3(3)), and
+        `self.h_floor_reactive = h_floor + (tau_act + 1) * (B_max + d_h)` (equal to
+        `self.h_floor`) is the reactive crossing margin enforced by `step_dispatch`
+        and `damped_authority` (when `tau_act == 0`, both equal `h_floor`).
+
         Note on combined `(tau_d > 0, d_a > 0)`:
-        The Lean 4 formalization mechanizes `d_a > 0` at `tau_d = 0` (`thm7_*`)
-        and `tau_d > 0` at `d_a = 0` (`thm11b_*`). Passing both `tau_d > 0` and
-        `d_a > 0` together enters an unmechanized combined regime where
-        `bdp_headroom_strict` (`a_max - tau_d * g_aci > 2 * d_a`) should be
-        verified explicitly; a `UserWarning` is emitted in this combined mode.
+        The Lean 4 formalization mechanizes coupled variable-delay Credit-Escrow
+        plus post-clamp rounding (`thm11c_coupled_delay_rounding_escrow` and
+        `thm11c_coupled_cap_violation_cex`) under the coupled cap
+        `tau_d * g_aci + d_a <= a_max` (strict `<` for zero-breach clamped
+        dispatch). A `UserWarning` is still emitted in combined mode advising
+        callers to verify `bdp_headroom_2da` (`a_max - tau_d * g_aci > 2 * d_a`)
+        for continuous zero-miss operational margin.
         """
         if isinstance(tau_d, bool) or not isinstance(tau_d, int) or tau_d < 0:
             raise ValueError(f"tau_d must be a non-negative integer; got {tau_d}")
+        if isinstance(tau_act, bool) or not isinstance(tau_act, int) or tau_act < 0:
+            raise ValueError(f"tau_act must be a non-negative integer; got {tau_act}")
+        if tau_act > 0 and tau_d < tau_act:
+            raise ValueError(
+                f"Outbound actuation lag tau_act={tau_act} requires tau_d >= tau_act "
+                f"so outbound unexecuted commands remain tracked in in_flight (got tau_d={tau_d})"
+            )
+        if not isinstance(reject_float_boundary_drift, bool):
+            raise ValueError("reject_float_boundary_drift must be a bool")
+        if not isinstance(require_float64_k_stage_margin, bool):
+            raise ValueError("require_float64_k_stage_margin must be a bool")
+        if not isinstance(allow_unbounded_zero_drift_aci, bool):
+            raise ValueError("allow_unbounded_zero_drift_aci must be a bool")
+
+        def _dec_intent(v: Number) -> Fraction:
+            return Fraction(str(v)) if isinstance(v, float) else _to_exact_fraction(v, "param")
 
         a_max_f = _to_exact_fraction(a_max, "a_max")
         g_aci_f = _to_exact_fraction(g_aci, "g_aci")
@@ -529,12 +845,32 @@ class SelfBoundingShield:
             raise ValueError("Invalid barrier recharge parameters")
         if B_max_f <= 0 or m_buf_f <= 0 or h_floor_f < 0:
             raise ValueError("Invalid barrier parameters")
-        if h_floor_f > m_buf_f:
-            raise ValueError(f"h_floor must satisfy h_floor <= m_buf; got {h_floor} > {m_buf}")
         if d_a_f < 0:
             raise ValueError(f"d_a must be non-negative; got {d_a}")
         if d_h_f < 0:
             raise ValueError(f"d_h must be non-negative; got {d_h}")
+        h_floor_shutdown_f = h_floor_f + Fraction(tau_act, 1) * (B_max_f + d_h_f)
+        h_floor_reactive_f = (
+            h_floor_f + Fraction(tau_act + 1, 1) * (B_max_f + d_h_f)
+            if tau_act > 0
+            else h_floor_f
+        )
+        h_floor_eff_f = h_floor_reactive_f
+        if h_floor_eff_f > m_buf_f:
+            raise ValueError(
+                f"effective reactive h_floor={_safe_float_exact(h_floor_eff_f):.6f} (with tau_act={tau_act}) "
+                f"must satisfy <= m_buf={_safe_float_exact(m_buf_f):.6f}"
+            )
+        if any(isinstance(v, float) for v in (h_floor, B_max, d_h, m_buf)):
+            try:
+                shift_mul = Fraction(tau_act + 1, 1) if tau_act > 0 else Fraction(0, 1)
+                if _dec_intent(h_floor) + shift_mul * (_dec_intent(B_max) + _dec_intent(d_h)) > _dec_intent(m_buf):
+                    msg_hf = "IEEE-754 binary64 boundary drift detected: decimal intent violated (h_floor_eff > m_buf)."
+                    if reject_float_boundary_drift:
+                        raise ValueError(msg_hf)
+                    warnings.warn(msg_hf, UserWarning, stacklevel=2)
+            except ZeroDivisionError:
+                pass
         if d_a_f > 0 and (
             d_a_f >= g_aci_f * a_tgt_f
             or d_a_f >= g_aci_f * (1 - a_tgt_f)
@@ -543,62 +879,111 @@ class SelfBoundingShield:
             raise ValueError(f"Theorem 3.4 guard violated for d_a={d_a}")
         if a_max_f < tau_d * g_aci_f:
             raise ValueError(
-                f"Escrow cap guard violated: a_max={a_max} < tau_d*g_aci={tau_d * float(g_aci_f)}"
+                f"Escrow cap guard violated: a_max={a_max} < tau_d*g_aci={_safe_float_exact(Fraction(tau_d, 1) * g_aci_f)}"
             )
-        if tau_d > 0 and d_a_f > 0:
-            warnings.warn(
-                "Combined (tau_d > 0, d_a > 0) regime is outside individually mechanized "
-                "Lean 4 theorems (thm7_* at tau_d=0, thm11b_* at d_a=0); verify "
-                "bdp_headroom_strict (a_max - tau_d*g_aci > 2*d_a) before deployment.",
-                UserWarning,
-                stacklevel=2,
+        if tau_d > 0 and d_a_f > 0 and Fraction(tau_d, 1) * g_aci_f + d_a_f >= a_max_f:
+            raise ValueError(
+                f"Strict coupled delay-rounding cap guard violated: tau_d*g_aci + d_a >= a_max "
+                f"(tau_d={tau_d}, g_aci={_safe_float_exact(g_aci_f):.6g}, d_a={_safe_float_exact(d_a_f):.6g}, a_max={_safe_float_exact(a_max_f):.6g})"
             )
 
+        self.tau_act = tau_act
+        # Forward raw caller inputs so compute_safe_envelope sees float types for IEEE-754 drift checks
         env = compute_safe_envelope(
-            g_act=g_act_f,
-            g_bak=g_bak_f,
-            a_tgt=a_tgt_f,
-            a_max=a_max_f,
-            g_aci=g_aci_f,
-            B_max=B_max_f,
+            g_act=g_act,
+            g_bak=(g_bak if g_bak is not None else g_act),
+            a_tgt=a_tgt,
+            a_max=a_max,
+            g_aci=g_aci,
+            B_max=B_max,
             tau_d=tau_d,
-            m_buf=m_buf_f,
-            h_floor=h_floor_f,
-            d_a=d_a_f,
-            d_h=d_h_f,
+            m_buf=m_buf,
+            h_floor=h_floor,
+            d_a=d_a,
+            d_h=d_h,
+            tau_act=tau_act,
+            reject_float_boundary_drift=reject_float_boundary_drift,
+            require_float64_k_stage_margin=require_float64_k_stage_margin,
         )
 
         if g_bak_f > 0:
             min_req_f = _to_exact_fraction(env.min_m_buf, "min_m_buf")
+            if env.h_ho_upper is None:
+                raise ValueError("h_ho_upper unavailable when g_bak > 0")
+            h_ho_unshifted_f = _to_exact_fraction(env.h_ho_upper, "h_ho_upper")
+            m_eff_f = m_buf_f - (d_h_f / g_bak_f if d_h_f > 0 else Fraction(0, 1))
             if m_buf_f <= min_req_f:
                 raise ValueError(
-                    f"Theorem 5.5 buffer guard violated: m_buf={float(m_buf_f):.6f} <= "
+                    f"Theorem 5.5 buffer guard violated: m_buf={_safe_float_exact(m_buf_f):.6f} <= "
                     f"certified min_m_buf={env.min_m_buf:.6f} (strict slack required for finite staging)"
                 )
             if h_handoff is None:
-                h_handoff_f = min_req_f
+                h_handoff_f = h_ho_unshifted_f
             else:
                 h_handoff_f = _to_exact_fraction(h_handoff, "h_handoff")
                 if h_handoff_f < 0:
                     raise ValueError("h_handoff must be non-negative")
-                if h_handoff_f < min_req_f:
+                if h_handoff_f < h_ho_unshifted_f:
                     raise ValueError(
-                        f"Theorem 5.5 Flushed Entry Guard violated: h_handoff={float(h_handoff_f):.6f} "
-                        f"< certified min_m_buf={env.min_m_buf:.6f}"
+                        f"Theorem 5.5 Flushed Entry Guard violated: h_handoff={_safe_float_exact(h_handoff_f):.6f} "
+                        f"< certified h_ho={_safe_float_exact(h_ho_unshifted_f):.6f}"
                     )
-                if h_handoff_f >= m_buf_f:
+            if h_handoff_f >= m_eff_f:
+                raise ValueError(
+                    f"Theorem 5.5 / 4.4(3) finite-staging guard violated: h_handoff={_safe_float_exact(h_handoff_f):.6f} "
+                    f">= m_eff={_safe_float_exact(m_eff_f):.6f} (causes asymptotic staging deadlock under d_h={_safe_float_exact(d_h_f):.6f})"
+                )
+            if h_handoff is not None and any(
+                isinstance(v, float) for v in (h_handoff, m_buf, d_h, g_bak if g_bak is not None else g_act)
+            ):
+                try:
+                    gb_raw = g_bak if g_bak is not None else g_act
+                    me_dec = _dec_intent(m_buf) - (_dec_intent(d_h) / _dec_intent(gb_raw) if _dec_intent(d_h) > 0 else Fraction(0))
+                    if _dec_intent(h_handoff) >= me_dec:
+                        msg_ho = "IEEE-754 binary64 boundary drift detected: decimal intent violated (h_handoff >= m_eff)."
+                        if reject_float_boundary_drift:
+                            raise ValueError(msg_ho)
+                        warnings.warn(msg_ho, UserWarning, stacklevel=2)
+                except ZeroDivisionError:
+                    pass
+            if require_float64_k_stage_margin:
+                try:
+                    hh_64 = _safe_float_upper(h_handoff_f)
+                    me_64 = _safe_float_exact(m_eff_f)
+                    mb_64 = float(m_buf_f)
+                    dh_64 = float(d_h_f)
+                    gb_64 = float(g_bak_f)
+                except OverflowError:
+                    raise ValueError("Float64 K_stage overflow on explicit h_handoff")
+                scale_h = max(1.0, abs(hh_64), abs(gb_64 * mb_64), abs(dh_64))
+                ulp_h = 32.0 * math.ulp(scale_h) / gb_64 if gb_64 > 0.0 else float("inf")
+                h_prev_64 = math.nextafter(hh_64, -math.inf)
+                h_next_64 = (1.0 - gb_64) * h_prev_64 + gb_64 * mb_64 - dh_64
+                if (
+                    not all(math.isfinite(x) for x in (hh_64, me_64, mb_64, dh_64, gb_64, ulp_h, h_next_64))
+                    or not (me_64 > hh_64 + ulp_h and h_next_64 > h_prev_64 and h_next_64 >= hh_64)
+                ):
                     raise ValueError(
-                        f"Theorem 5.5 finite-staging guard violated: h_handoff={float(h_handoff_f):.6f} "
-                        f">= m_buf={float(m_buf_f):.6f} (causes asymptotic staging deadlock when g_bak > 0)"
+                        f"Float64 K_stage ULP stall risk on resolved h_handoff={hh_64!r} vs m_eff={me_64!r}"
                     )
         else:
-            # Zero-drift (g_bak == 0): Proposition 4.1 V1 reserve-floor or finite-horizon mode
+            # Zero-drift (g_bak == 0): Proposition 4.1 reserve-floor or explicit finite-horizon mode
             if h_handoff is None:
                 h_handoff_f = m_buf_f
             else:
                 h_handoff_f = _to_exact_fraction(h_handoff, "h_handoff")
-                if h_handoff_f < h_floor_f:
-                    raise ValueError("h_handoff must be >= h_floor")
+                if h_handoff_f < h_floor_eff_f:
+                    raise ValueError(
+                        f"h_handoff={_safe_float_exact(h_handoff_f):.6f} must be >= effective h_floor={_safe_float_exact(h_floor_eff_f):.6f}"
+                    )
+
+        if tau_d > 0 and d_a_f > 0:
+            warnings.warn(
+                "Combined (tau_d > 0, d_a > 0) regime certified by thm11c_coupled_delay_rounding_escrow "
+                "(strict coupled cap tau_d*g_aci + d_a < a_max); verify bdp_headroom_strict before deployment.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         self._a_max_f = a_max_f
         self._g_aci_f = g_aci_f
@@ -607,11 +992,19 @@ class SelfBoundingShield:
         self._g_bak_f = g_bak_f
         self._B_max_f = B_max_f
         self._m_buf_f = m_buf_f
-        self._h_floor_f = h_floor_f
+        self._h_floor_f = h_floor_eff_f
+        self._h_floor_shutdown_f = h_floor_shutdown_f
+        self._h_floor_reactive_f = h_floor_reactive_f
         self._h_handoff_f = h_handoff_f
         self._d_a_f = d_a_f
         self._d_h_f = d_h_f
         self._a_conf_f = a_max_f
+        self._allow_unbounded_zero_drift_aci = allow_unbounded_zero_drift_aci
+        self._zero_drift_aci_blocked = (
+            g_bak_f == 0
+            and g_act_f * (m_buf_f - h_floor_eff_f) < B_max_f
+            and not allow_unbounded_zero_drift_aci
+        )
 
         self.a_max = _require_finite(a_max_f, "a_max")
         self.g_aci = _require_finite(g_aci_f, "g_aci")
@@ -621,7 +1014,10 @@ class SelfBoundingShield:
         self.g_bak = _require_finite(g_bak_f, "g_bak")
         self.B_max = _require_finite(B_max_f, "B_max")
         self.m_buf = _require_finite(m_buf_f, "m_buf")
-        self.h_floor = _require_finite(h_floor_f, "h_floor")
+        self.h_floor_raw = _require_finite(h_floor_f, "h_floor")
+        self.h_floor_shutdown = _require_finite(h_floor_shutdown_f, "h_floor_shutdown")
+        self.h_floor_reactive = _require_finite(h_floor_reactive_f, "h_floor_reactive")
+        self.h_floor = self.h_floor_reactive
         self.h_handoff = _require_finite(h_handoff_f, "h_handoff")
         self.d_a = _require_finite(d_a_f, "d_a")
         self.d_h = _require_finite(d_h_f, "d_h")
@@ -634,6 +1030,10 @@ class SelfBoundingShield:
         self._act_ring = [0] * tau_d
         self._ring_pos = 0
         self._window_act = 0
+
+    @property
+    def allow_unbounded_zero_drift_aci(self) -> bool:
+        return self._allow_unbounded_zero_drift_aci
 
     @property
     def a_conf(self) -> float:
@@ -674,7 +1074,7 @@ class SelfBoundingShield:
           - Rejects non-`bool` `simplex_feasible` (`ValueError`) before mutating state.
           - Non-numeric / non-finite `h_val` -> hold `"staging", 0` (or `"simplex", 0`
             only if `simplex_feasible is True` and `in_flight == 0`).
-          - `h_val < h_floor` -> fail closed to `"staging", 0` even inside `"aci"`.
+          - `h_val < h_floor_reactive` -> fail closed to `"staging", 0` even inside `"aci"`.
           - Sliding-window lag violation (`in_flight > _window_act` or `lag_fault`) ->
             latch `lag_fault = True`, fail closed to `"staging", 0` until `in_flight == 0`.
           - Entry into `"aci"` strictly enforces Flushed Entry Guard
@@ -716,11 +1116,15 @@ class SelfBoundingShield:
             self.mode = "staging"
             return self.mode, 0
 
-        if h_f < self._h_floor_f:
+        if h_f < self._h_floor_reactive_f:
             self.mode = "staging"
             return self.mode, 0
 
         if self.lag_fault:
+            self.mode = "staging"
+            return self.mode, 0
+
+        if self._zero_drift_aci_blocked:
             self.mode = "staging"
             return self.mode, 0
 
@@ -735,7 +1139,7 @@ class SelfBoundingShield:
             else:
                 return self.mode, 0
 
-        # Exact Fraction dispatch gate matching Lean Theorem 3.4(2) (0 < e_obs)
+        # Exact Fraction dispatch gate matching Lean Theorem 6.2/6.3 (0 < e_obs)
         act = 1 if self.e_obs_exact > 0 else 0
         self._pending_act = act
         self.in_flight += act
@@ -773,7 +1177,7 @@ class SelfBoundingShield:
 
         eta_f = _to_exact_fraction(eta, "eta")
         if abs(eta_f) > self._d_a_f:
-            raise ValueError(f"Perturbation |eta|={abs(float(eta_f))} exceeds d_a={self.d_a}")
+            raise ValueError(f"Perturbation |eta|={abs(_safe_float_exact(eta_f))} exceeds d_a={self.d_a}")
 
         prev_mode = self.mode
         act_t = self._pending_act

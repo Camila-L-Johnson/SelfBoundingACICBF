@@ -28,8 +28,19 @@ DOMAIN_MODULES = [
     "FosterLyapunov.lean",
     "CompositeAutomaton.lean",
     "CreditEscrowDelay.lean",
+    "ExecutableShield.lean",
     "Witnesses.lean",
 ]
+
+EXPECTED_AUDITED_DECLS = 64
+EXPECTED_SOURCE_THMS_LEMMAS = 112
+EXPECTED_SOURCE_DEFS = 48
+EXPECTED_SOURCE_TYPES = 3
+EXPECTED_KERNEL_THM_INFO = 463
+EXPECTED_KERNEL_DEFN_INFO = 149
+EXPECTED_KERNEL_REC_INFO = 3
+EXPECTED_Z3_AUDITS = 14
+EXPECTED_BIB_ENTRIES = 34
 
 EXPECTED_FIGURES = [
     "fig0_architecture_dag.pdf",
@@ -41,8 +52,9 @@ EXPECTED_FIGURES = [
 
 APACHE_2_0_SHA256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
 INTERNAL_TAG_RE = re.compile(
-    r"\b(?:Q\d{2}|R\d+-Q\d{2}|Issue\s+\d+)\b|five-persona|8c-V1|8c\s*/\s*V1|prop8c-V1",
-    flags=re.IGNORECASE,
+    r"\b(?:Q\d{2}|R\d+-Q\d{2}|P[12]-Q\d{2}|GATE-\d{2}|GAP-\d{2}|LB-TRAP-\d{2}|EXP-\d{3}[A-Z]?|TB_[A-Z0-9_]+)\b"
+    r"|(?i:\bIssue\s+\d+\b|five-persona|8c-V1|8c\s*/\s*V1|prop8c-V1"
+    r"|c:/users/|c:\\users\\|/mnt/c/users/|/home/[a-z0-9_.-]+/|/users/[a-z0-9_.-]+/)"
 )
 
 
@@ -138,8 +150,10 @@ def parse_audited_decls(axiom_check_path: Path) -> Tuple[List[str], List[str]]:
     return decls, errors
 
 
-def collect_lean_stats(lean_dir: Path) -> Tuple[Dict[str, int], Dict[str, Set[str]], Set[str], Set[str], List[str]]:
-    """Collect module LOCs, per-module theorems, all declared Lean identifiers, and disk completeness."""
+def collect_lean_stats(
+    lean_dir: Path,
+) -> Tuple[Dict[str, int], Dict[str, Set[str]], Set[str], Set[str], int, int, List[str]]:
+    """Collect module LOCs, per-module theorems, all declared Lean identifiers, def/type counts, and disk completeness."""
     errors: List[str] = []
     on_disk = sorted(p.name for p in lean_dir.glob("*.lean"))
     expected_disk = sorted(DOMAIN_MODULES + ["AxiomCheck.lean"])
@@ -150,6 +164,8 @@ def collect_lean_stats(lean_dir: Path) -> Tuple[Dict[str, int], Dict[str, Set[st
     thms_by_mod: Dict[str, Set[str]] = {}
     declared_thms: Set[str] = set()
     all_declared_ids: Set[str] = set()
+    declared_defs_count = 0
+    declared_types_count = 0
     decl_re = re.compile(
         r"^\s*(?:(?:private|protected|noncomputable|scoped|local)\s+)*"
         r"(theorem|lemma|def|inductive|structure|abbrev)\s+([A-Za-z0-9_']+)"
@@ -169,6 +185,10 @@ def collect_lean_stats(lean_dir: Path) -> Tuple[Dict[str, int], Dict[str, Set[st
                 if kind in ("theorem", "lemma"):
                     declared_thms.add(name)
                     mod_thms.add(name)
+                elif kind in ("def", "abbrev"):
+                    declared_defs_count += 1
+                elif kind in ("inductive", "structure"):
+                    declared_types_count += 1
         thms_by_mod[mod] = mod_thms
     # Scan all Lean files for internal review or legacy QA tags
     lean_root = lean_dir.parent
@@ -181,7 +201,7 @@ def collect_lean_stats(lean_dir: Path) -> Tuple[Dict[str, int], Dict[str, Set[st
             errors.append(
                 f"{lean_file.relative_to(lean_root)} contains internal QA tag: {m_tag.group(0)!r}"
             )
-    return loc_by_mod, thms_by_mod, declared_thms, all_declared_ids, errors
+    return loc_by_mod, thms_by_mod, declared_thms, all_declared_ids, declared_defs_count, declared_types_count, errors
 
 
 def extract_tex_lean_ids(tex_clean: str) -> Tuple[Set[str], Set[str]]:
@@ -240,6 +260,7 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         repo_root / ".zenodo.json",
         repo_root / "Makefile",
         repo_root / ".gitattributes",
+        repo_root / ".gitignore",
         repo_root / "requirements-z3.txt",
         repo_root / "requirements-ci.txt",
         repo_root / ".github" / "workflows" / "verify.yml",
@@ -248,10 +269,12 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         repo_root / "shield" / "reference_shield.py",
         repo_root / "diagnostics" / "run_diagnostics.py",
         repo_root / "diagnostics" / "z3_smt_crosscheck.py",
+        repo_root / "scripts" / "build_arxiv_bundle.py",
         repo_root / "scripts" / "check_paper_parity.py",
         repo_root / "tests" / "test_hardening_regressions.py",
         fig_script_path,
         repo_root / "lean4" / "SelfBoundingACICBF.lean",
+        repo_root / "lean4" / "ShieldOracleMain.lean",
         repo_root / "lean4" / "lakefile.lean",
         repo_root / "lean4" / "lake-manifest.json",
         repo_root / "lean4" / "lean-toolchain",
@@ -278,8 +301,16 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
     audited_set = set(audited)
     if len(audited) != len(audited_set):
         errors.append("Duplicate entry in AxiomCheck.lean auditedDecls")
-    loc_by_mod, thms_by_mod, declared_thms, all_declared_ids, lean_errs = collect_lean_stats(lean_dir)
+    if len(audited) != EXPECTED_AUDITED_DECLS:
+        errors.append(f"Expected {EXPECTED_AUDITED_DECLS} audited declarations; found {len(audited)}")
+    loc_by_mod, thms_by_mod, declared_thms, all_declared_ids, defs_cnt, types_cnt, lean_errs = collect_lean_stats(lean_dir)
     errors.extend(lean_errs)
+    if len(declared_thms) != EXPECTED_SOURCE_THMS_LEMMAS:
+        errors.append(f"Expected {EXPECTED_SOURCE_THMS_LEMMAS} source theorems/lemmas; found {len(declared_thms)}")
+    if defs_cnt != EXPECTED_SOURCE_DEFS:
+        errors.append(f"Expected {EXPECTED_SOURCE_DEFS} source definitions; found {defs_cnt}")
+    if types_cnt != EXPECTED_SOURCE_TYPES:
+        errors.append(f"Expected {EXPECTED_SOURCE_TYPES} source inductive/structure types; found {types_cnt}")
     axiom_loc = len(axiom_path.read_text(encoding="utf-8").splitlines())
     domain_loc = sum(loc_by_mod.values())
     combined_loc = domain_loc + axiom_loc
@@ -316,6 +347,19 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
                     f"Table 3 mismatch in paper/main.tex for {mod}: expected LOC ({loc}) and count ({mod_audited_cnt})"
                 )
 
+    # All-occurrence inline per-module LOC check across paper/main.tex (prevents stale prose LOC outside Table 3)
+    for mod, loc in loc_by_mod.items():
+        stem = mod[:-5]
+        for pat in (
+            rf"\\texttt\{{{re.escape(mod)}\}}(?:,\s*|\s*\()(\d{{3,4}})\s+LOC",
+            rf"\\texttt\{{{re.escape(stem)}\}}\s*\((\d{{3,4}})\s+LOC",
+        ):
+            for m_mloc in re.finditer(pat, tex_no_break):
+                if int(m_mloc.group(1)) != loc:
+                    errors.append(
+                        f"Stale inline module LOC '{m_mloc.group(0)}' in paper/main.tex (expected {loc} for {mod})"
+                    )
+
     # All-occurrence word-bounded LOC & audited count verification across paper/main.tex
     total_str = f"{domain_loc:,}"
     for m_dom in re.finditer(r"\b([0-9],[0-9]{3})\s+(?:domain\s+)?LOC\b", tex_no_break):
@@ -328,11 +372,26 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         errors.append(f"Combined Lean LOC {combined_loc:,} not found in paper/main.tex")
     if not re.search(rf"\b{axiom_loc}\s+LOC\s+in\s+\\texttt\{{AxiomCheck\.lean\}}", tex_no_break):
         errors.append(f"AxiomCheck.lean LOC ({axiom_loc}) not found in paper/main.tex")
-    for m_axloc in re.finditer(r"\b(\d+)\s+LOC\s+in\s+\\texttt\{AxiomCheck\.lean\}", tex_no_break):
-        if int(m_axloc.group(1)) != axiom_loc:
-            errors.append(f"Stale AxiomCheck.lean LOC '{m_axloc.group(0)}' in paper/main.tex (expected {axiom_loc})")
+    for ax_pat in (
+        r"\b(\d+)\s+LOC\s+in\s+\\texttt\{AxiomCheck\.lean\}",
+        r"\\texttt\{AxiomCheck(?:\.lean)?\}\s*\((\d{2,4})\s+LOC",
+    ):
+        for m_axloc in re.finditer(ax_pat, tex_no_break):
+            if int(m_axloc.group(1)) != axiom_loc:
+                errors.append(f"Stale AxiomCheck.lean LOC '{m_axloc.group(0)}' in paper/main.tex (expected {axiom_loc})")
     if not re.search(rf"\b{len(declared_thms)}\s+source-authored\s+theorems\s+and\s+lemmas\b", tex_no_break):
         errors.append(f"Source theorem/lemma count ({len(declared_thms)}) not found in paper/main.tex")
+    if not re.search(rf"\b{defs_cnt}\s+definitions\b", tex_no_break):
+        errors.append(f"Source definition count ({defs_cnt}) not found in paper/main.tex")
+    if not re.search(rf"\b{types_cnt}\s+inductive/structure\s+types\b", tex_no_break):
+        errors.append(f"Source inductive/structure count ({types_cnt}) not found in paper/main.tex")
+    for k_cnt, k_tok in (
+        (EXPECTED_KERNEL_THM_INFO, r"\.thmInfo"),
+        (EXPECTED_KERNEL_DEFN_INFO, r"\.defnInfo"),
+        (EXPECTED_KERNEL_REC_INFO, r"\.recInfo"),
+    ):
+        if not re.search(rf"\b{k_cnt}\b[^\n]{{0,35}}{k_tok}", tex_no_break):
+            errors.append(f"Kernel constant count {k_cnt} for {k_tok} not found in paper/main.tex")
     if not re.search(rf"\b{len(audited)}/{len(audited)}\b", tex_no_break):
         errors.append(f"Audited declaration ratio {len(audited)}/{len(audited)} not found in paper/main.tex")
     for m_cnt in re.finditer(r"\b(\d+)/(\d+)\s+primary\b", tex_no_break):
@@ -351,6 +410,21 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
     ]:
         if re.search(bad_pat, tex_clean, flags=re.I if "inserted" in bad_pat else 0):
             errors.append(desc)
+    m_itex = INTERNAL_TAG_RE.search(tex_clean)
+    if m_itex:
+        errors.append(f"Internal tag or local path leaked into paper/main.tex: '{m_itex.group(0)}'")
+    for scan_rel in (
+        "shield/reference_shield.py",
+        "diagnostics/run_diagnostics.py",
+        "diagnostics/z3_smt_crosscheck.py",
+        "scripts/generate_figures.py",
+        "scripts/build_arxiv_bundle.py",
+    ):
+        scan_p = repo_root / scan_rel
+        if scan_p.is_file():
+            m_isrc = INTERNAL_TAG_RE.search(scan_p.read_text(encoding="utf-8", errors="ignore"))
+            if m_isrc:
+                errors.append(f"Internal tag or local path leaked into {scan_rel}: '{m_isrc.group(0)}'")
 
     bib_text = bib_path.read_text(encoding="utf-8")
     bib_entries = _extract_bib_entries(bib_text)
@@ -363,6 +437,8 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
                 cited_keys.add(ks)
     missing_bib = sorted(cited_keys - bib_keys)
     uncited_bib = sorted(bib_keys - cited_keys)
+    if len(bib_keys) != EXPECTED_BIB_ENTRIES:
+        errors.append(f"Expected {EXPECTED_BIB_ENTRIES} BibTeX entries; found {len(bib_keys)}")
     if missing_bib:
         errors.append(f"Citations missing from references.bib: {missing_bib}")
     if uncited_bib:
@@ -393,8 +469,8 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         if not isinstance(cbody, dict) or cbody.get("passed") is not True:
             errors.append(f"Diagnostic check '{cname}' did not pass")
     z3_audits = z3_rep.get("audits", {})
-    if len(z3_audits) < 9:
-        errors.append(f"Expected >= 9 Z3 dual-query audits; found {len(z3_audits)}")
+    if len(z3_audits) != EXPECTED_Z3_AUDITS:
+        errors.append(f"Expected {EXPECTED_Z3_AUDITS} Z3 dual-query audits; found {len(z3_audits)}")
     for aname, abody in z3_audits.items():
         if not isinstance(abody, dict) or abody.get("passed") is not True:
             errors.append(f"Z3 audit '{aname}' did not pass")
@@ -427,6 +503,18 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
     c12 = checks.get("12_tcb_and_runtime_shield_parity", {})
     if not c12.get("passed") or not c12.get("reference_shield_live_parity_verified"):
         errors.append("Check 12 TCB & runtime shield parity missing or failed")
+    for c12_bool in ("witness5_coupled_lag_envelope_ok", "witness5_40tick_zero_crashes"):
+        if c12.get(c12_bool) is not True:
+            errors.append(f"Check 12 '{c12_bool}' missing or not True")
+    for c12_num in (
+        "witness5_40tick_min_h",
+        "thm11e_delayed_tree_T18_avg_lockout",
+        "thm11e_delayed_beff3_bound",
+        "prop8d_additive_200tick_min_h",
+        "thm12a_witness5_phi_upper_rat",
+    ):
+        if c12.get(c12_num) is None:
+            errors.append(f"Check 12 '{c12_num}' missing")
     unsplit_pct = c12.get("unsplit_B3_tau2_20k_lockout_pct")
     if unsplit_pct is None or str(unsplit_pct) not in tex_clean:
         errors.append(f"Check 12 unsplit_B3_tau2_20k_lockout_pct={unsplit_pct!r} missing or absent in paper/main.tex")
@@ -477,7 +565,7 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
             for ln in doc_txt.splitlines():
                 if mod not in ln:
                     continue
-                m_locs = re.findall(r"(?:\((\d{3})\s*(?:LOC|;)|\|\s*(\d{3})\s*\|)", ln)
+                m_locs = re.findall(r"(?:\((\d{3,4})\s*(?:LOC|;)|\|\s*(\d{3,4})\s*\|)", ln)
                 nums = [int(a or b) for a, b in m_locs if (a or b)]
                 if nums:
                     matched_any = True
@@ -488,6 +576,25 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
                 errors.append(f"{doc_name} LOC missing for {mod}: expected {loc}")
         if f"{len(z3_audits)}/{len(z3_audits)}" not in doc_txt and f"{len(z3_audits)} dual-query" not in doc_txt:
             errors.append(f"{doc_name} missing Z3 audit count {len(z3_audits)}")
+        for k_cnt, k_tok in (
+            (EXPECTED_KERNEL_THM_INFO, ".thmInfo"),
+            (EXPECTED_KERNEL_DEFN_INFO, ".defnInfo"),
+            (EXPECTED_KERNEL_REC_INFO, ".recInfo"),
+        ):
+            if str(k_cnt) not in doc_txt or k_tok not in doc_txt:
+                errors.append(f"{doc_name} missing kernel constant count {k_cnt} ({k_tok})")
+    ci_path = repo_root / ".github" / "workflows" / "verify.yml"
+    if ci_path.is_file():
+        ci_txt = ci_path.read_text(encoding="utf-8")
+        for req_ci in (
+            f"AXIOM AUDIT PASSED: {len(audited)}/{len(audited)} primary declarations",
+            f"{EXPECTED_KERNEL_THM_INFO} elaborated SelfBoundingACICBF .thmInfo",
+            f"{EXPECTED_KERNEL_DEFN_INFO} .defnInfo",
+            f"{EXPECTED_KERNEL_REC_INFO} .recInfo",
+            "shield_oracle",
+        ):
+            if req_ci not in ci_txt:
+                errors.append(f".github/workflows/verify.yml missing expected check: {req_ci!r}")
     if re.search(r"\b(?:Q\d{2}|R\d-Q\d{2})\b|five-persona|8c-V1", readme, flags=re.I):
         errors.append("README.md contains legacy internal QA tag (Q##, R#-Q##, five-persona, or 8c-V1)")
     m_bib_readme = re.search(r"references\.bib\s*#\s*(\d+)\s+verified", readme)
@@ -519,6 +626,7 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         sec_txt = sec_path.read_text(encoding="utf-8")
         if "https://github.com/Camila-L-Johnson/SelfBoundingACICBF/security/advisories/new" not in sec_txt:
             errors.append("SECURITY.md missing GitHub Private Vulnerability Reporting advisory URL")
+    zen_ver: Optional[str] = None
     zen_path = repo_root / ".zenodo.json"
     if zen_path.is_file():
         def _reject_nonfinite(val: str) -> object:
@@ -526,6 +634,16 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         zen_obj = json.loads(zen_path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite)
         if zen_obj.get("license") != "Apache-2.0":
             errors.append(".zenodo.json license must be 'Apache-2.0'")
+        zen_ver = str(zen_obj.get("version") or "").strip() or None
+
+    m_cff_ver = re.search(r'^version:\s*"([^"]+)"', cff, flags=re.M)
+    cff_ver = m_cff_ver.group(1).strip() if m_cff_ver else None
+    if not cff_ver:
+        errors.append("CITATION.cff missing top-level version field")
+    if zen_ver and cff_ver and zen_ver != cff_ver:
+        errors.append(f"Version mismatch between CITATION.cff ({cff_ver}) and .zenodo.json ({zen_ver})")
+    if cff_ver and f"(v{cff_ver})" not in readme:
+        errors.append(f"README.md missing matching version tag '(v{cff_ver})' for CITATION.cff")
 
     if "Theorems 1-11" in cff or "Proposition 8c-V1" in cff:
         errors.append("CITATION.cff still uses legacy flat numbering (Theorems 1-11 / Proposition 8c-V1)")
@@ -553,6 +671,8 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         "ok": len(errors) == 0,
         "audited_decls_count": len(audited),
         "source_thms_lemmas_count": len(declared_thms),
+        "source_defs_count": defs_cnt,
+        "source_types_count": types_cnt,
         "domain_lean_loc": domain_loc,
         "axiom_check_loc": axiom_loc,
         "combined_lean_loc": combined_loc,

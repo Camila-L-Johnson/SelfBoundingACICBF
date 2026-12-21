@@ -4,4 +4,5 @@ import SelfBoundingACICBF.TwoRateIssfCbf
 import SelfBoundingACICBF.FosterLyapunov
 import SelfBoundingACICBF.CompositeAutomaton
 import SelfBoundingACICBF.CreditEscrowDelay
+import SelfBoundingACICBF.ExecutableShield
 import SelfBoundingACICBF.Witnesses

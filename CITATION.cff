@@ -3,8 +3,8 @@ title: "Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket
 message: "If you use this Lean 4 formalization, reference shield, or diagnostic suite, please cite it using the metadata below."
 type: software
 license: Apache-2.0
-version: "1.0.1"
-date-released: "2026-12-08"
+version: "1.1.0"
+date-released: "2026-12-15"
 repository-code: "https://github.com/Camila-L-Johnson/SelfBoundingACICBF"
 authors:
   - family-names: "Johnson"
@@ -18,33 +18,20 @@ keywords:
   - "Control Barrier Functions"
   - "Weakly-Hard Real-Time Systems"
   - "Credit-Escrow Flow Control"
-references:
-  - type: software
-    title: "conv-mesh: Zero-Dependency Cross-IDE, Model-Agnostic Concurrency Control for Multi-Agent Coding Environments"
-    authors:
-      - family-names: "Johnson"
-        given-names: "Camila L."
-        orcid: "https://orcid.org/0009-0000-3565-9014"
-    repository-code: "https://github.com/Camila-L-Johnson/ConvMesh"
-    license: Apache-2.0
-    version: "1.2.0"
-  - type: software
-    title: "conv-mesh: Formally Verified, Zero-Dependency Concurrency Control for Heterogeneous Multi-Agent Coding Environments"
-    authors:
-      - family-names: "Johnson"
-        given-names: "Camila L."
-        orcid: "https://orcid.org/0009-0000-3565-9014"
-    repository-code: "https://github.com/Camila-L-Johnson/ConvMeshFormal"
-    license: Apache-2.0
-    version: "1.2.0"
 abstract: >-
-  Machine-checked Lean 4 (v4.30.0) formalization (51 primary declarations
-  within 73 source-authored theorems and lemmas, audited reverse-exhaustively
-  by module provenance), zero-dependency O(1) exact-Fraction reference shield,
+  Machine-checked Lean 4 (v4.30.0) formalization (64 primary declarations
+  within 112 source-authored theorems and lemmas, 48 definitions, and 3
+  inductive/structure types across 8 domain modules totaling 8,056 domain
+  LOC, audited reverse-exhaustively by module provenance), computable
+  rational certificate checker and executable shield (ExecutableShield.lean
+  and shield_oracle), zero-dependency O(1) exact-Fraction reference shield,
   acyclic paper-artifact parity verifier, pure-stdlib unittest regression
-  suite, and exact rational/Z3 verification suite for Self-Bounding
-  Fail-Closed Adaptive Conformal Inference as a Token-Bucket Weakly-Hard
-  Control Barrier Generator (Theorems 3.1-6.2 and Proposition 4.1, including
-  two-rate rounding, dependence-free multi-CBF Bonferroni bridge,
-  flushed-pipeline delayed 3-mode composition, and four universally
+  suite, and 12 exact-rational / 14 dual-query Z3 verification suites for
+  Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket
+  Weakly-Hard Control Barrier Generator (Theorems 3.1-7.2, Lemma 4.1,
+  Propositions 4.1-4.2, and Corollary 5.1, including abstract concave Abel
+  summation, distinct backup equilibria and additive rates, history-adapted
+  and constant-FIFO delayed Foster-Lyapunov exponential uptime, unified
+  perturbed delayed 3-mode composition, coupled delay-rounding Credit-Escrow,
+  one-shot outbound actuation lag reserve shifting, and five universally
   quantified constructive witnesses).

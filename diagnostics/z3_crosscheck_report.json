@@ -1,5 +1,5 @@
 {
-  "suite": "SelfBoundingACICBF_Z3_DualQuery_Crosscheck_v4",
+  "suite": "SelfBoundingACICBF_Z3_DualQuery_Crosscheck_v5",
   "z3_version": "5.1.0",
   "audits": {
     "1_two_rate_deficit_sign_guard": {
@@ -78,6 +78,50 @@
       "cex_unflushed_p_in_gt_0_under_cap_guard": "sat",
       "sat_flushed_4tick_delayed_epoch": "sat",
       "unsat_flushed_4tick_delayed_epoch_breach": "unsat"
+    },
+    "10_coupled_delay_rounding_escrow_and_cex": {
+      "passed": true,
+      "sat_coupled_4tick_clamped_witness": "sat",
+      "unsat_coupled_4tick_inv_and_clamped_headroom_breach": "unsat",
+      "sat_coupled_suffix_cap_3": "sat",
+      "unsat_coupled_suffix_cap_breach": "unsat",
+      "unsat_coupled_dwell_exceeds_D_pert_4": "unsat",
+      "sat_coupled_dwell_sharp_at_4_ticks": "sat",
+      "cex_coupled_equality_zero_breach_lockout": "sat"
+    },
+    "11_outbound_actuation_lag_reserve_shift": {
+      "passed": true,
+      "cex_zero_lag_assumption_falsified": "sat",
+      "sat_shifted_reserve_floor_witness": "sat",
+      "unsat_shifted_reserve_floor_breach": "unsat",
+      "cex_omit_dh_from_lag_shift_breaches": "sat",
+      "unsat_omit_dh_from_lag_shift_survives": "unsat"
+    },
+    "12_perturbed_staging_escape_and_deadlock": {
+      "passed": true,
+      "sat_closed_endpoint_step_trapped": "sat",
+      "unsat_closed_endpoint_escape": "unsat",
+      "unsat_zero_backup_staging_escape": "unsat",
+      "sat_valid_handoff_kmin57_crosses_and_kmin56_short": "sat",
+      "unsat_valid_handoff_kmin57_misses": "unsat",
+      "sat_affine_two_rate_active_witness": "sat",
+      "unsat_affine_two_rate_shift_or_floor_breach": "unsat",
+      "cex_unshifted_reserve_breaches_floor": "sat"
+    },
+    "13_delayed_foster_lyapunov_beff_drift": {
+      "passed": true,
+      "sat_locked_and_breach_witness": "sat",
+      "sat_clamped_active_witness": "sat",
+      "unsat_delayed_fl_shift_and_bounds_violation": "unsat",
+      "cex_without_B_gt_tau_clamps_on_lockout": "sat"
+    },
+    "14_distinct_backup_target_and_cert_checker": {
+      "passed": true,
+      "sat_prop8d_distinct_mbak_interior": "sat",
+      "unsat_prop8d_additive_domination_breach": "unsat",
+      "cex_below_hfloor_additive_fails": "sat",
+      "unsat_cert_rational_power_valid": "unsat",
+      "cex_overoptimistic_qlb_rejected": "sat"
     }
   },
   "all_passed": true

@@ -4,11 +4,12 @@ diagnostics/run_diagnostics.py
 ==============================
 Zero-dependency Python 3 diagnostic suite accompanying SelfBoundingACICBF (Lean 4).
 
-Verifies Theorems 3.1--6.2 and Proposition 4.1 numerically using exact rational
+Verifies Theorems 3.1--5.5, 6.1--6.2, Corollary 5.1, and Proposition 4.1 numerically using exact rational
 arithmetic (fractions.Fraction), high-precision Decimal stabilization near equal
 rates, exact finite-state Markov stationary solvers (pure-stdlib Gaussian
-elimination), and closed-loop control simulations:
-  1. Theorem 3.1: Sharp lower invariant and exact Cruz (1991) token-bucket isomorphism
+elimination), and closed-loop control simulations (with Check 12 exercising live
+shield parity covering Theorems 5.6 and 6.3):
+  1. Theorem 3.1: Sharp lower invariant and deficit/shifted-Cruz (1991) token-bucket isomorphism
   2. Theorem 3.2: All-suffix weakly-hard envelope (zero-delay and delayed-feedback tau_d >= 1)
   3. Theorems 4.1--4.2: Infinite-horizon Abel bound, Sturmian exact equality & realizability
   4. Theorem 3.3: Liveness dwell, right-discontinuity jump at beta_crit & exact Markov uptime
@@ -17,7 +18,7 @@ elimination), and closed-loop control simulations:
   7. Honest Applicability Boundary: 1D quadrotor geofence baseline vs Backup-CBF / Simplex
   8. Theorems 4.4--4.5 & Prop 4.1: Nonlinear two-rate Abel bound (0 < g_bak < g_act), M=0 trap
      check, zero-drift finite mission cap, and input-coupled damped recovery (K_rec)
-  9. Theorems 5.1--5.3: Exact Markov conservation (U_act * p + L_cap = r), sharp Foster-Lyapunov
+  9. Theorems 5.1--5.3 & Cor. 5.1: Exact Markov conservation (U_act * p + L_cap = r), sharp Foster-Lyapunov
      bounds at theta_min and Cramer-Lundberg root theta*, and exact Fraction state-dependent tree
  10. Theorems 5.4--5.5: Mode-coupled workspace feasibility separation and 3-Mode Composite
      Automaton {Simplex, Staging, ACI-ISSf} (0.0% Simplex overhead, finite K_stage)
@@ -1191,7 +1192,7 @@ def check_12_tcb_and_runtime_shield_parity() -> Dict[str, Any]:
     # (A) DKW finite-sample PAC margin at n=1000, delta=0.05 (Massart 1990)
     dkw_eps = math.sqrt(math.log(2.0 / 0.05) / (2.0 * 1000.0))
 
-    # (B) Dependence-free Bonferroni multi-CBF union check (Theorem 5.2(4)) at m=4, B=3
+    # (B) Dependence-free Bonferroni multi-CBF union check (Corollary 5.1) at m=4, B=3
     m_cbf = 4
     p_single = 0.02
     bonf_sum = round(m_cbf * p_single, 6)
@@ -1285,6 +1286,116 @@ def check_12_tcb_and_runtime_shield_parity() -> Dict[str, Any]:
     _require((m_simp, a_simp) == ("simplex", 0), "shield drained simplex transition failed")
     sh.settle_tick(ack_count=0, breach_count=0)
 
+    # (F) Witness-5 live coupled delay + outbound actuation lag + rounding verification
+    env_w5 = compute_safe_envelope(
+        g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+        a_max=Fraction(1, 50), g_aci=Fraction(1, 250), B_max=1,
+        tau_d=2, m_buf=Fraction(9, 1), h_floor=Fraction(1, 4),
+        d_a=Fraction(1, 10000), d_h=Fraction(1, 40), tau_act=2,
+    )
+    _require(
+        env_w5.tau_act == 2
+        and env_w5.D_pert == 39
+        and env_w5.bdp_headroom_strict
+        and env_w5.K_stage is not None
+        and env_w5.h_floor_reactive > env_w5.h_floor_shutdown,
+        f"Witness-5 envelope mismatch: {env_w5}",
+    )
+    sh_w5 = SelfBoundingShield(
+        a_max=Fraction(1, 50), g_aci=Fraction(1, 250), a_tgt=Fraction(1, 20),
+        tau_d=2, g_act=Fraction(1, 5), g_bak=Fraction(1, 20), B_max=1,
+        m_buf=Fraction(9, 1), h_floor=Fraction(1, 4),
+        d_a=Fraction(1, 10000), d_h=Fraction(1, 40), tau_act=2,
+    )
+    h_w5 = Fraction(9, 1)
+    min_h_w5 = h_w5
+    cmd_hist_w5: List[int] = []
+    for t_w5 in range(40):
+        _, cmd_t = sh_w5.step_dispatch(h_val=h_w5, simplex_feasible=False)
+        cmd_hist_w5.append(cmd_t)
+        err_true_t = cmd_hist_w5[t_w5 - 2] if t_w5 >= 2 else 0
+        ack_t = cmd_hist_w5[t_w5 - 2] if t_w5 >= 2 else 0
+        sh_w5.settle_tick(ack_count=ack_t, breach_count=err_true_t, eta=Fraction(-1, 10000))
+        if err_true_t == 1:
+            h_w5 = Fraction(4, 5) * h_w5 + Fraction(1, 5) * Fraction(9, 1) - 1 - Fraction(1, 40)
+        else:
+            h_w5 = Fraction(19, 20) * h_w5 + Fraction(1, 20) * Fraction(9, 1) - Fraction(1, 40)
+        min_h_w5 = min(min_h_w5, h_w5)
+        _require(not sh_w5.lag_fault, f"Witness-5 unexpected lag_fault at t={t_w5}")
+    _require(min_h_w5 >= Fraction(1, 4), f"Witness-5 breached h_floor: min_h={min_h_w5}")
+
+    # (G) Theorem 11e delayed tau_d=2 Foster-Lyapunov exact history-adapted tree vs B_eff bound
+    B_del_f, r_del_f, p_del_f, tau_del = Fraction(5, 1), Fraction(1, 20), Fraction(1, 50), 2
+    B_eff_del = float(B_del_f - tau_del)
+    th_star_del = lundberg_root(float(p_del_f), float(r_del_f))
+    thm11e_bound = (
+        (1.0 - float(p_del_f)) * math.exp(th_star_del * tau_del * float(r_del_f))
+        / (math.exp(th_star_del * B_eff_del) + (1.0 - float(p_del_f)) * math.exp(th_star_del * tau_del * float(r_del_f)))
+    )
+    del_memo: Dict[Tuple[int, Fraction, Tuple[Tuple[int, int], ...], Tuple[int, int]], Fraction] = {}
+
+    def exp_del_lock_tree(
+        rem_t: int,
+        b_conf: Fraction,
+        fifo_q: Tuple[Tuple[int, int], ...],
+        last2: Tuple[int, int],
+    ) -> Fraction:
+        key = (rem_t, b_conf, fifo_q, last2)
+        if key in del_memo:
+            return del_memo[key]
+        if rem_t == 0:
+            return Fraction(0, 1)
+        p_in_cnt = sum(a_i for a_i, _ in fifo_q)
+        e_old = fifo_q[0][1]
+        rest = fifo_q[1:]
+        if b_conf - p_in_cnt > 0:
+            # Non-Markovian history-dependent policy varying with last 2 outcomes (<= p_del_f)
+            pt = p_del_f if (last2[0] + last2[1]) == 0 else Fraction(1, 100)
+            b_next = min(B_del_f, b_conf + r_del_f - e_old)
+            val = (1 - pt) * exp_del_lock_tree(rem_t - 1, b_next, rest + ((1, 0),), (last2[1], 0)) + pt * exp_del_lock_tree(
+                rem_t - 1, b_next, rest + ((1, 1),), (last2[1], 1)
+            )
+        else:
+            b_next = min(B_del_f, b_conf + r_del_f - e_old)
+            val = Fraction(1, 1) + exp_del_lock_tree(rem_t - 1, b_next, rest + ((0, 0),), (last2[1], 0))
+        del_memo[key] = val
+        return val
+
+    T_del_tree = 18
+    del_tree_avg = float(exp_del_lock_tree(T_del_tree, B_del_f, ((0, 0), (0, 0)), (0, 0)) / T_del_tree)
+    _require(del_tree_avg <= thm11e_bound + 1e-12, f"thm11e delayed tree exceeded bound: {del_tree_avg} > {thm11e_bound}")
+
+    # (H) Proposition 8d distinct backup target m_bak=8 < m_buf=9 + additive backup rate simulation
+    h_fl_p8d = Fraction(133, 40)
+    m_bak_p8d = Fraction(8, 1)
+    delta_bak_p8d = Fraction(1, 20) * (m_bak_p8d - h_fl_p8d)
+    h_p8d = Fraction(15, 2)
+    a_p8d = Fraction(1, 50)
+    min_h_p8d = h_p8d
+    for _ in range(200):
+        err_p8d = 1 if a_p8d > 0 else 0
+        if err_p8d == 1:
+            h_p8d = Fraction(4, 5) * h_p8d + Fraction(1, 5) * Fraction(9, 1) - 1
+        else:
+            h_p8d = min(m_bak_p8d, h_p8d + delta_bak_p8d)
+        a_p8d = min(Fraction(1, 50), a_p8d + Fraction(1, 250) * (Fraction(1, 20) - err_p8d))
+        min_h_p8d = min(min_h_p8d, h_p8d)
+    _require(min_h_p8d >= h_fl_p8d, f"prop8d additive backup breached h_floor: {min_h_p8d} < {h_fl_p8d}")
+
+    # (I) Theorem 12a exact rational phiUpperRat parity against Witness 5 envelope
+    r_q = Fraction(16, 19)
+    q_q = Fraction(19, 20)
+    q_lb_q = Fraction(75, 76)
+    _require(q_lb_q**40 <= r_q**3, "Witness 5 q_lb^40 <= kappa^3 certificate failed")
+    term_head_q = r_q * (1 - Fraction(4, 5) ** 6) / Fraction(1, 5)
+    term_tail_q = (q_q**6) * ((r_q**6) * (q_lb_q**7)) / (1 - q_q * q_lb_q)
+    phi_upper_rat_w5 = (1 - Fraction(1, 20) * (term_head_q + term_tail_q)) / (1 - r_q)
+    _require(
+        float(phi_upper_rat_w5) >= env_w5.phi_closed - 1e-12
+        and h_fl_p8d + phi_upper_rat_w5 <= Fraction(15, 2) < Fraction(17, 2),
+        f"Theorem 12a phiUpperRat parity failed: {float(phi_upper_rat_w5)} vs {env_w5.phi_closed}",
+    )
+
     return {
         "passed": True,
         "dkw_eps_n1000_delta005": round(dkw_eps, 4),
@@ -1300,6 +1411,14 @@ def check_12_tcb_and_runtime_shield_parity() -> Dict[str, Any]:
         "k_stage_exact_phi": k_stage_exact,
         "k_stage_rational_witness_3p46": k_stage_witness,
         "reference_shield_live_parity_verified": True,
+        "witness5_coupled_lag_envelope_ok": True,
+        "witness5_40tick_min_h": round(float(min_h_w5), 6),
+        "witness5_40tick_h_floor": 0.25,
+        "witness5_40tick_zero_crashes": True,
+        "thm11e_delayed_tree_T18_avg_lockout": round(del_tree_avg, 8),
+        "thm11e_delayed_beff3_bound": round(thm11e_bound, 6),
+        "prop8d_additive_200tick_min_h": round(float(min_h_p8d), 6),
+        "thm12a_witness5_phi_upper_rat": round(float(phi_upper_rat_w5), 6),
     }
 
 

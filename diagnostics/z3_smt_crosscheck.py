@@ -462,7 +462,7 @@ def audit_6_ack_tracked_variable_delay_and_v1_reserve_floor() -> Dict[str, Any]:
 
 
 def audit_7_two_rate_rounding_and_bonferroni() -> Dict[str, Any]:
-    """Dual-query Z3 audit of Theorem 4.4(3) (two-rate rounding) and Theorem 5.2(4) (16-atom Bonferroni simplex)."""
+    """Dual-query Z3 audit of Theorem 4.4(3) (two-rate rounding) and Corollary 5.1 (16-atom Bonferroni simplex)."""
     # (A) Theorem 4.4(3): m_eff = m_buf - d_h / g_bak restores BOTH active & backup recurrences,
     # whereas naive m_buf - d_h / g_act fails on backup ticks (SAT CEX).
     s = make_solver()
@@ -492,7 +492,7 @@ def audit_7_two_rate_rounding_and_bonferroni() -> Dict[str, Any]:
     cex_naive_gact = _check(s)
     s.pop()
 
-    # (B) Theorem 5.2(4): genuine 2^4 = 16-atom joint probability simplex proving Boole's inequality
+    # (B) Corollary 5.1: genuine 2^4 = 16-atom joint probability simplex proving Boole's inequality
     # from probability axioms AND exhibiting a negatively correlated SAT CEX refuting Sidak 1 - prod(1-p_i)
     sb = make_solver()
     atoms = [z3.Real(f"atom_{mask}") for mask in range(16)]
@@ -775,6 +775,557 @@ def audit_9_flushed_entry_guard_three_mode_safety() -> Dict[str, Any]:
     }
 
 
+def audit_10_coupled_delay_rounding_escrow_and_cex() -> Dict[str, Any]:
+    """Audit 10 (Theorem 11c): Coupled (tau_d > 0, d_a > 0) Credit-Escrow invariance + exact-equality CEX."""
+    am = z3.Q(1, 50)
+    g = z3.Q(1, 250)
+    at = z3.Q(1, 20)
+    da = z3.Q(1, 10000)
+    T = 4
+
+    # 1. 4-tick coupled Credit-Escrow + post-clamp rounding BMC (tau_d = 2, tau_d*g + da < a_max)
+    s = make_solver()
+    ac = [z3.Real(f"c10_ac_{t}") for t in range(T + 1)]
+    eta = [z3.Real(f"c10_eta_{t}") for t in range(T)]
+    act = [z3.Int(f"c10_act_{t}") for t in range(T)]
+    et = [z3.Int(f"c10_et_{t}") for t in range(T)]
+    ack = [z3.Int(f"c10_ack_{t}") for t in range(T)]
+    eo = [z3.Int(f"c10_eo_{t}") for t in range(T)]
+    pin = [z3.Int(f"c10_pin_{t}") for t in range(T + 1)]
+    Pin = [z3.Int(f"c10_Pin_{t}") for t in range(T + 1)]
+
+    s.add(pin[0] == 0, Pin[0] == 0)
+    s.add(ac[0] > -g * (1 - at) - da, ac[0] <= am + da)
+    for t in range(T):
+        s.add(eta[t] >= -da, eta[t] <= da)
+        s.add(pin[t] >= 0, Pin[t] >= 0, Pin[t] <= pin[t])
+        s.add(ack[t] >= 0, eo[t] >= 0, eo[t] <= ack[t])
+        win_terms = [act[j] for j in range(max(0, t - 2), t)]
+        s.add(pin[t] <= (z3.Sum(win_terms) if win_terms else 0))
+        e_obs_t = ac[t] - g * z3.ToReal(pin[t])
+        s.add(act[t] == z3.If(e_obs_t > 0, 1, 0))
+        s.add(et[t] >= 0, et[t] <= act[t])
+        s.add(pin[t + 1] + ack[t] == pin[t] + act[t])
+        s.add(Pin[t + 1] + eo[t] == Pin[t] + et[t])
+        nxt_raw = ac[t] + g * (at - z3.ToReal(eo[t]))
+        s.add(ac[t + 1] == z3.If(am <= nxt_raw, am, nxt_raw) + eta[t])
+    s.add(pin[T] >= 0, Pin[T] >= 0, Pin[T] <= pin[T])
+    s.add(pin[T] <= z3.Sum([act[j] for j in range(max(0, T - 2), T)]))
+
+    s.push()
+    s.add(z3.Sum(et) >= 2, eta[0] == -da, ac[0] + g * (at - z3.ToReal(eo[0])) >= am)
+    sat_coupled_witness = _check(s)
+    s.pop()
+
+    # Exact suffixCap(a_eff = 3/40, beta = 119/20, k) for k = 1..4:
+    # k*a_eff + beta = 6.025, 6.100, 6.175, 6.250 -> ceil - 1 = 6 -> min(k, 6) = k
+    # Stronger check on smaller cap am_cap = 1/100 (B = 2.5, beta = 3.45): k=4 -> 3.45 + 0.30 = 3.75 -> ceil - 1 = 3!
+    s.push()
+    bad_clauses = []
+    for t in range(T + 1):
+        e_obs_t = ac[t] - g * z3.ToReal(pin[t])
+        a_true_t = ac[t] - g * z3.ToReal(Pin[t])
+        bad_clauses.append(e_obs_t <= -g * (1 - at) - da)
+        bad_clauses.append(a_true_t > am + da)
+    for t in range(T):
+        nxt_raw_t = ac[t] + g * (at - z3.ToReal(eo[t]))
+        e_obs_nxt = ac[t + 1] - g * z3.ToReal(pin[t + 1])
+        bad_clauses.append(z3.And(nxt_raw_t >= am, e_obs_nxt <= 0))
+    s.add(z3.Or(bad_clauses))
+    unsat_coupled_inv_breach = _check(s)
+    s.pop()
+
+    # 1b. Non-trivial coupled suffixCap refutation (am_s = 1/100 > tau_d*g + da = 81/10000; beta = 3.45 -> suffixCap(k=4) = 3)
+    s_cap = make_solver()
+    am_s = z3.Q(1, 100)
+    ac_s = [z3.Real(f"c10s_ac_{t}") for t in range(T + 1)]
+    eta_s = [z3.Real(f"c10s_eta_{t}") for t in range(T)]
+    act_s = [z3.Int(f"c10s_act_{t}") for t in range(T)]
+    et_s = [z3.Int(f"c10s_et_{t}") for t in range(T)]
+    ack_s = [z3.Int(f"c10s_ack_{t}") for t in range(T)]
+    eo_s = [z3.Int(f"c10s_eo_{t}") for t in range(T)]
+    pin_s = [z3.Int(f"c10s_pin_{t}") for t in range(T + 1)]
+    Pin_s = [z3.Int(f"c10s_Pin_{t}") for t in range(T + 1)]
+    s_cap.add(pin_s[0] == 0, Pin_s[0] == 0, ac_s[0] > -g * (1 - at) - da, ac_s[0] <= am_s + da)
+    for t in range(T):
+        s_cap.add(eta_s[t] >= -da, eta_s[t] <= da, pin_s[t] >= 0, Pin_s[t] >= 0, Pin_s[t] <= pin_s[t])
+        s_cap.add(ack_s[t] >= 0, eo_s[t] >= 0, eo_s[t] <= ack_s[t])
+        w_s = [act_s[j] for j in range(max(0, t - 2), t)]
+        s_cap.add(pin_s[t] <= (z3.Sum(w_s) if w_s else 0))
+        s_cap.add(act_s[t] == z3.If(ac_s[t] - g * z3.ToReal(pin_s[t]) > 0, 1, 0))
+        s_cap.add(et_s[t] >= 0, et_s[t] <= act_s[t])
+        s_cap.add(pin_s[t + 1] + ack_s[t] == pin_s[t] + act_s[t])
+        s_cap.add(Pin_s[t + 1] + eo_s[t] == Pin_s[t] + et_s[t])
+        nr = ac_s[t] + g * (at - z3.ToReal(eo_s[t]))
+        s_cap.add(ac_s[t + 1] == z3.If(am_s <= nr, am_s, nr) + eta_s[t])
+    s_cap.add(pin_s[T] >= 0, Pin_s[T] >= 0, Pin_s[T] <= pin_s[T])
+    s_cap.add(pin_s[T] <= z3.Sum([act_s[j] for j in range(max(0, T - 2), T)]))
+    s_cap.push()
+    s_cap.add(z3.Sum(et_s) == 3)
+    sat_coupled_suffix_cap_3 = _check(s_cap)
+    s_cap.pop()
+
+    s_cap.push()
+    s_cap.add(z3.Sum(et_s) > 3)
+    unsat_coupled_suffix_cap_breach = _check(s_cap)
+    s_cap.pop()
+
+    # 1c. Multi-step coupled (tau_d=2, d_a=1/200, a_tgt=1/4, g_aci=1/10, a_max=1/4) QF_LIRA BMC dwell trajectory
+    #     D_pert = ceil((0.1*0.75 + 0.005) / (0.1*0.25 - 0.005)) = 4 exact!
+    s_dw = make_solver()
+    am_dw = z3.Q(1, 4)
+    g_dw = z3.Q(1, 10)
+    at_dw = z3.Q(1, 4)
+    da_dw = z3.Q(1, 200)
+    T_dw = 7
+    ac_d = [z3.Real(f"c10d_ac_{t}") for t in range(T_dw + 1)]
+    eta_d = [z3.Real(f"c10d_eta_{t}") for t in range(T_dw)]
+    act_d = [z3.Int(f"c10d_act_{t}") for t in range(T_dw)]
+    et_d = [z3.Int(f"c10d_et_{t}") for t in range(T_dw)]
+    ack_d = [z3.Int(f"c10d_ack_{t}") for t in range(T_dw)]
+    eo_d = [z3.Int(f"c10d_eo_{t}") for t in range(T_dw)]
+    pin_d = [z3.Int(f"c10d_pin_{t}") for t in range(T_dw + 1)]
+    Pin_d = [z3.Int(f"c10d_Pin_{t}") for t in range(T_dw + 1)]
+    s_dw.add(pin_d[0] == 0, Pin_d[0] == 0, ac_d[0] > -g_dw * (1 - at_dw) - da_dw, ac_d[0] <= am_dw + da_dw)
+    for t in range(T_dw):
+        s_dw.add(eta_d[t] >= -da_dw, eta_d[t] <= da_dw, pin_d[t] >= 0, Pin_d[t] >= 0, Pin_d[t] <= pin_d[t])
+        s_dw.add(ack_d[t] >= 0, eo_d[t] >= 0, eo_d[t] <= ack_d[t])
+        w_d = [act_d[j] for j in range(max(0, t - 2), t)]
+        s_dw.add(pin_d[t] <= (z3.Sum(w_d) if w_d else 0))
+        s_dw.add(act_d[t] == z3.If(ac_d[t] - g_dw * z3.ToReal(pin_d[t]) > 0, 1, 0))
+        s_dw.add(et_d[t] >= 0, et_d[t] <= act_d[t])
+        s_dw.add(pin_d[t + 1] + ack_d[t] == pin_d[t] + act_d[t])
+        s_dw.add(Pin_d[t + 1] + eo_d[t] == Pin_d[t] + et_d[t])
+        nr_d = ac_d[t] + g_dw * (at_dw - z3.ToReal(eo_d[t]))
+        s_dw.add(ac_d[t + 1] == z3.If(am_dw <= nr_d, am_dw, nr_d) + eta_d[t])
+    s_dw.add(pin_d[T_dw] >= 0, Pin_d[T_dw] >= 0, Pin_d[T_dw] <= pin_d[T_dw])
+    s_dw.add(pin_d[T_dw] <= z3.Sum([act_d[j] for j in range(max(0, T_dw - 2), T_dw)]))
+
+    s_dw.push()
+    s_dw.add(z3.Sum(et_d) >= 1, z3.And([act_d[1 + k] == 0 for k in range(4)]))
+    sat_dwell_reaches_4 = _check(s_dw)
+    s_dw.pop()
+
+    s_dw.push()
+    s_dw.add(z3.And([act_d[1 + k] == 0 for k in range(5)]))
+    unsat_dwell_exceeds_4 = _check(s_dw)
+    s_dw.pop()
+
+    # 2. Sharpness CEX at exact boundary equality a_max = tau_d * g + da = 81/10000 with zero misses
+    s_cex = make_solver()
+    am_eq = z3.Q(81, 10000)
+    ac_c = [z3.Real(f"c10x_ac_{t}") for t in range(3)]
+    eta_c = [z3.Real(f"c10x_eta_{t}") for t in range(2)]
+    act_c = [z3.Int(f"c10x_act_{t}") for t in range(3)]
+    pin_c = [z3.Int(f"c10x_pin_{t}") for t in range(3)]
+    s_cex.add(ac_c[0] == am_eq, pin_c[0] == 0)
+    for t in range(2):
+        s_cex.add(eta_c[t] >= -da, eta_c[t] <= da)
+        e_t = ac_c[t] - g * z3.ToReal(pin_c[t])
+        s_cex.add(act_c[t] == z3.If(e_t > 0, 1, 0))
+        s_cex.add(pin_c[t + 1] == pin_c[t] + act_c[t])
+        nxt_c = ac_c[t] + g * at
+        s_cex.add(ac_c[t + 1] == z3.If(am_eq <= nxt_c, am_eq, nxt_c) + eta_c[t])
+    e_2 = ac_c[2] - g * z3.ToReal(pin_c[2])
+    s_cex.add(act_c[2] == z3.If(e_2 > 0, 1, 0))
+    s_cex.add(act_c[0] == 1, act_c[1] == 1, act_c[2] == 0, e_2 <= 0)
+    cex_coupled_eq_lockout = _check(s_cex)
+
+    ok = (
+        sat_coupled_witness == "sat"
+        and unsat_coupled_inv_breach == "unsat"
+        and sat_coupled_suffix_cap_3 == "sat"
+        and unsat_coupled_suffix_cap_breach == "unsat"
+        and unsat_dwell_exceeds_4 == "unsat"
+        and sat_dwell_reaches_4 == "sat"
+        and cex_coupled_eq_lockout == "sat"
+    )
+    return {
+        "passed": ok,
+        "sat_coupled_4tick_clamped_witness": sat_coupled_witness,
+        "unsat_coupled_4tick_inv_and_clamped_headroom_breach": unsat_coupled_inv_breach,
+        "sat_coupled_suffix_cap_3": sat_coupled_suffix_cap_3,
+        "unsat_coupled_suffix_cap_breach": unsat_coupled_suffix_cap_breach,
+        "unsat_coupled_dwell_exceeds_D_pert_4": unsat_dwell_exceeds_4,
+        "sat_coupled_dwell_sharp_at_4_ticks": sat_dwell_reaches_4,
+        "cex_coupled_equality_zero_breach_lockout": cex_coupled_eq_lockout,
+    }
+
+
+def audit_11_outbound_actuation_lag_reserve_shift() -> Dict[str, Any]:
+    """Audit 11 (Theorem 11d): Outbound actuation lag tau_act >= 1 falsification and shifted floor sufficiency."""
+    h_floor = z3.Q(1, 4)
+    B_max = z3.Q(1, 1)
+    d_h = z3.Q(1, 40)
+    tau_act = 2
+    T = 4
+
+    # 1. Zero-lag assumption falsification (cmd[2] = 0 yet err_true[2] = 1)
+    s_lag = make_solver()
+    cmd_f = [z3.Int(f"c11f_cmd_{t}") for t in range(T)]
+    err_f = [z3.Int(f"c11f_err_{t}") for t in range(T)]
+    for t in range(T):
+        s_lag.add(z3.Or(cmd_f[t] == 0, cmd_f[t] == 1))
+        s_lag.add(err_f[t] == (0 if t < tau_act else cmd_f[t - tau_act]))
+    s_lag.add(cmd_f[tau_act] == 0, err_f[tau_act] == 1, err_f[tau_act] > cmd_f[tau_act])
+    cex_zero_lag_falsified = _check(s_lag)
+
+    # 2. Shifted reserve floor h[0] >= h_floor + tau_act*(B_max + d_h) keeps h[t] >= h_floor for t <= T
+    s_safe = make_solver()
+    h = [z3.Real(f"c11s_h_{t}") for t in range(T + 1)]
+    cmd = [z3.Int(f"c11s_cmd_{t}") for t in range(T)]
+    err = [z3.Int(f"c11s_err_{t}") for t in range(T)]
+    s_safe.add(h[0] >= h_floor + tau_act * (B_max + d_h))
+    for t in range(T):
+        s_safe.add(cmd[t] == 0)  # t_cmd = 0 fallback issued immediately
+        s_safe.add(z3.Or(err[t] == 0, err[t] == 1))
+        if t >= tau_act:
+            s_safe.add(err[t] <= cmd[t - tau_act])
+        s_safe.add(z3.Implies(err[t] == 1, h[t + 1] >= h[t] - B_max - d_h))
+        s_safe.add(z3.Implies(err[t] == 0, h[t + 1] >= h[t]))
+
+    s_safe.push()
+    s_safe.add(err[0] == 1, err[1] == 1, h[T] >= h_floor)
+    sat_shifted_witness = _check(s_safe)
+    s_safe.pop()
+
+    s_safe.push()
+    s_safe.add(z3.Or([h[t] < h_floor for t in range(T + 1)]))
+    unsat_shifted_breach = _check(s_safe)
+    s_safe.pop()
+
+    # 3. Guard removal: omitting d_h from the lag shift breaches h_floor at t = tau_act (symbolic domain)
+    s_bad = make_solver()
+    hf_b, bm_b, dh_b = z3.Reals("c11b_hfloor c11b_Bmax c11b_dh")
+    hb = [z3.Real(f"c11b_h_{t}") for t in range(tau_act + 1)]
+    s_bad.add(bm_b > 0, dh_b > 0, hf_b >= 0)
+    s_bad.add(hb[0] == hf_b + tau_act * bm_b)
+    for t in range(tau_act):
+        s_bad.add(hb[t + 1] == hb[t] - bm_b - dh_b)
+    s_bad.push()
+    s_bad.add(hb[tau_act] < hf_b)
+    cex_omit_dh_breaches = _check(s_bad)
+    s_bad.pop()
+    s_bad.push()
+    s_bad.add(hb[tau_act] >= hf_b)
+    unsat_omit_dh_survives = _check(s_bad)
+    s_bad.pop()
+
+    ok = (
+        cex_zero_lag_falsified == "sat"
+        and sat_shifted_witness == "sat"
+        and unsat_shifted_breach == "unsat"
+        and cex_omit_dh_breaches == "sat"
+        and unsat_omit_dh_survives == "unsat"
+    )
+    return {
+        "passed": ok,
+        "cex_zero_lag_assumption_falsified": cex_zero_lag_falsified,
+        "sat_shifted_reserve_floor_witness": sat_shifted_witness,
+        "unsat_shifted_reserve_floor_breach": unsat_shifted_breach,
+        "cex_omit_dh_from_lag_shift_breaches": cex_omit_dh_breaches,
+        "unsat_omit_dh_from_lag_shift_survives": unsat_omit_dh_survives,
+    }
+
+
+def audit_12_perturbed_staging_escape_and_deadlock() -> Dict[str, Any]:
+    """Audit 12 (Theorem 10d): Perturbed staging escape vs. exact closed-endpoint deadlock & affine two-rate lifting."""
+    g_act = z3.Q(1, 5)
+    g_bak = z3.Q(1, 20)
+    m_buf = z3.Q(21, 5)
+    d_h = z3.Q(1, 40)
+    B_max = z3.Q(1, 1)
+    m_eff = m_buf - d_h / g_bak  # 37/10 = 3.7
+    h_ho_valid = z3.Q(7, 2)      # 3.5 < 3.7
+
+    # 1. Exact closed-endpoint deadlock (h_handoff == m_eff) AND zero-backup deadlock (g_bak == 0)
+    s_dead = make_solver()
+    ht = z3.Real("c12_ht")
+    ht1 = z3.Real("c12_ht1")
+    s_dead.add(ht < m_eff, ht1 == (1 - g_bak) * ht + g_bak * m_buf - d_h)
+    s_dead.push()
+    s_dead.add(ht == 0, ht1 < m_eff)
+    sat_deadlock_step = _check(s_dead)
+    s_dead.pop()
+
+    s_dead.push()
+    s_dead.add(ht1 >= m_eff)
+    unsat_closed_endpoint_escape = _check(s_dead)
+    s_dead.pop()
+
+    s_gb0 = make_solver()
+    hz0, hz1 = z3.Reals("c12_hz0 c12_hz1")
+    s_gb0.add(hz0 < h_ho_valid, hz1 == hz0 - d_h, hz1 >= h_ho_valid)
+    unsat_gbak0_escape = _check(s_gb0)
+
+    # 2. Valid handoff strictly below m_eff: finite-step escape SAT + UNSAT non-escape at exact K_min + K_min - 1 sharpness
+    # Starting at h0 >= 0 with m_eff = 3.7, h_ho = 3.5, q = 19/20: (19/20)^57 * 3.7 = 0.1988 <= 0.20 < (19/20)^56 * 3.7
+    decay_56 = z3.Q(19**56, 20**56)
+    decay_57 = z3.Q(19**57, 20**57)
+    s_esc = make_solver()
+    he0, he_km1, he_k = z3.Reals("c12_he0 c12_hekm1 c12_hek")
+    s_esc.add(he0 >= 0, he_km1 == m_eff - decay_56 * (m_eff - he0), he_k >= m_eff - decay_57 * (m_eff - he0))
+    s_esc.push()
+    s_esc.add(he_km1 < h_ho_valid, he_k >= h_ho_valid)
+    sat_valid_handoff_crosses = _check(s_esc)
+    s_esc.pop()
+
+    s_esc.push()
+    s_esc.add(he_k < h_ho_valid)
+    unsat_valid_handoff_misses_kmin = _check(s_esc)
+    s_esc.pop()
+
+    # 3. Affine two-rate reserve-floor lifting (Theorem 10d-1): dual-query shift invariance across BOTH err=1 & err=0
+    # with symbolic (h_floor, B_max, d_h), plus symbolic guard-removal CEX.
+    phi_ub = z3.Q(346, 100)
+    s_aff = make_solver()
+    h_fl, B_max_a, d_hl, m_lift = z3.Reals("c12_hfloor c12_Bmax c12_dh c12_mlift")
+    h0_a, h1_a = z3.Reals("c12_ha0 c12_ha1")
+    err_a = z3.Int("c12_erra")
+    s_aff.add(B_max_a > 0, d_hl > 0, h_fl >= 0, m_lift >= h_fl + B_max_a * phi_ub + d_hl / g_bak)
+    s_aff.add(z3.Or(err_a == 0, err_a == 1))
+    s_aff.add(h0_a >= h_fl + B_max_a * phi_ub)
+    # Exact shifted-barrier equivalence: (h1 - h_fl) vs raw two-rate dynamics on both active and backup branches
+    rhs_act = (1 - g_act) * h0_a + g_act * m_lift - B_max_a - d_hl
+    rhs_bak = (1 - g_bak) * h0_a + g_bak * m_lift - d_hl
+    rhs_shift_act = (1 - g_act) * (h0_a - h_fl) + g_act * (m_lift - h_fl) - B_max_a - d_hl
+    rhs_shift_bak = (1 - g_bak) * (h0_a - h_fl) + g_bak * (m_lift - h_fl) - d_hl
+    s_aff.add(h1_a == z3.If(err_a == 1, rhs_act, rhs_bak))
+
+    s_aff.push()
+    s_aff.add(err_a == 1, h1_a >= h_fl, h_fl > 0)
+    sat_affine_active_witness = _check(s_aff)
+    s_aff.pop()
+
+    s_aff.push()
+    s_aff.add(
+        z3.Or(
+            z3.And(err_a == 1, (h1_a - h_fl) != rhs_shift_act),
+            z3.And(err_a == 0, (h1_a - h_fl) != rhs_shift_bak),
+            h1_a < h_fl,
+        )
+    )
+    unsat_affine_shift_mismatch_or_drop = _check(s_aff)
+    s_aff.pop()
+
+    # Guard removal: omitting h_floor from reserve (initializing below h_floor + B_max) breaches h_floor on err=1
+    s_aff_cex = make_solver()
+    h_fl_x, B_max_x, d_hx, hx0, hx1 = z3.Reals("c12_x_hfloor c12_x_Bmax c12_x_dh c12_hx0 c12_hx1")
+    s_aff_cex.add(B_max_x > 0, d_hx > 0, h_fl_x >= 0, hx0 >= 0, hx0 < h_fl_x + B_max_x)
+    s_aff_cex.add(hx1 == (1 - g_act) * hx0 + g_act * (B_max_x * phi_ub) - B_max_x - d_hx, hx1 < h_fl_x)
+    cex_unshifted_floor_breach = _check(s_aff_cex)
+
+    ok = (
+        sat_deadlock_step == "sat"
+        and unsat_closed_endpoint_escape == "unsat"
+        and unsat_gbak0_escape == "unsat"
+        and sat_valid_handoff_crosses == "sat"
+        and unsat_valid_handoff_misses_kmin == "unsat"
+        and sat_affine_active_witness == "sat"
+        and unsat_affine_shift_mismatch_or_drop == "unsat"
+        and cex_unshifted_floor_breach == "sat"
+    )
+    return {
+        "passed": ok,
+        "sat_closed_endpoint_step_trapped": sat_deadlock_step,
+        "unsat_closed_endpoint_escape": unsat_closed_endpoint_escape,
+        "unsat_zero_backup_staging_escape": unsat_gbak0_escape,
+        "sat_valid_handoff_kmin57_crosses_and_kmin56_short": sat_valid_handoff_crosses,
+        "unsat_valid_handoff_kmin57_misses": unsat_valid_handoff_misses_kmin,
+        "sat_affine_two_rate_active_witness": sat_affine_active_witness,
+        "unsat_affine_two_rate_shift_or_floor_breach": unsat_affine_shift_mismatch_or_drop,
+        "cex_unshifted_reserve_breaches_floor": cex_unshifted_floor_breach,
+    }
+
+
+def audit_13_delayed_foster_lyapunov_beff_drift() -> Dict[str, Any]:
+    """Audit 13 (Theorem 11e): Delayed tau_d > 0 Foster-Lyapunov shift conservation, locked/clamped bounds, & B <= tau_d CEX."""
+    tau_d = 2
+    B = z3.Q(5, 1)
+    B_eff = B - tau_d  # 3
+    r = z3.Q(1, 20)
+    T = 5
+
+    s = make_solver()
+    bc = [z3.Real(f"c13_bc_{t}") for t in range(T + 1)]
+    act = [z3.Int(f"c13_act_{t}") for t in range(T)]
+    et = [z3.Int(f"c13_et_{t}") for t in range(T)]
+    # Initial 2-slot FIFO queue entries (a_m2, e_m2), (a_m1, e_m1)
+    a_m2, a_m1 = z3.Ints("c13_am2 c13_am1")
+    e_m2, e_m1 = z3.Ints("c13_em2 c13_em1")
+    s.add(bc[0] >= 0, bc[0] <= B)
+    for a_i, e_i in ((a_m2, e_m2), (a_m1, e_m1)):
+        s.add(z3.Or(a_i == 0, a_i == 1), z3.Or(e_i == 0, e_i == 1), e_i <= a_i)
+
+    def _a_at(idx: int) -> Any:
+        if idx == -2:
+            return a_m2
+        if idx == -1:
+            return a_m1
+        return act[idx]
+
+    def _e_at(idx: int) -> Any:
+        if idx == -2:
+            return e_m2
+        if idx == -1:
+            return e_m1
+        return et[idx]
+
+    def _min_B(x: Any) -> Any:
+        return z3.If(B <= x, B, x)
+
+    pin = []
+    Pin = []
+    b_true = []
+    b_esc = []
+    settled = []
+    for t in range(T + 1):
+        p_t = _a_at(t - 2) + _a_at(t - 1)
+        P_t = _e_at(t - 2) + _e_at(t - 1)
+        pin.append(p_t)
+        Pin.append(P_t)
+        b_true.append(bc[t] - z3.ToReal(P_t))
+        b_esc.append(bc[t] - z3.ToReal(p_t))
+        # Exact lookahead settledBucket over the 2-slot FIFO queue
+        s1 = _min_B(bc[t] + r - z3.ToReal(_e_at(t - 2)))
+        s2 = _min_B(s1 + r - z3.ToReal(_e_at(t - 1)))
+        settled.append(s2)
+
+    for t in range(T):
+        s.add(act[t] == z3.If(b_esc[t] > 0, 1, 0))
+        s.add(z3.Or(et[t] == 0, et[t] == 1), et[t] <= act[t])
+        eo_t = _e_at(t - 2)
+        s.add(bc[t + 1] == _min_B(bc[t] + r - z3.ToReal(eo_t)))
+
+    # (1) Per-branch SAT witness: trajectory with BOTH locked tick (b_esc <= 0) and active breach
+    s.push()
+    s.add(z3.Or([b_esc[t] <= 0 for t in range(T)]), z3.Sum(et) >= 1)
+    sat_locked_and_breach = _check(s)
+    s.pop()
+
+    # (2) Per-branch SAT witness: clamped active tick (bc[t] + r - eo_t >= B) with active dispatch
+    s.push()
+    s.add(z3.Or([z3.And(act[t] == 1, bc[t] + r - z3.ToReal(_e_at(t - 2)) >= B) for t in range(T)]))
+    sat_clamped_active = _check(s)
+    s.pop()
+
+    # (3) UNSAT refutation of ANY violation of Theorem 11e structural & shift-conservation laws:
+    #     - settled[t+1] == tokenBucketStep B r settled[t] et[t]
+    #     - unclamped tick: b_true[t+1] == b_true[t] + r - et[t]
+    #     - locked tick (b_esc[t] <= 0): b_true[t] <= tau_d, settled[t] <= tau_d*(1 + r), settled[t] + r <= B
+    #     - clamped tick (bc[t+1] == B): b_true[t+1] >= B_eff
+    bad = []
+    for t in range(T):
+        eo_t = _e_at(t - 2)
+        bad.append(settled[t + 1] != _min_B(settled[t] + r - z3.ToReal(et[t])))
+        bad.append(z3.And(bc[t] + r - z3.ToReal(eo_t) <= B, b_true[t + 1] != b_true[t] + r - z3.ToReal(et[t])))
+        bad.append(z3.And(b_esc[t] <= 0, b_true[t] > tau_d))
+        bad.append(z3.And(b_esc[t] <= 0, settled[t] > tau_d * (1 + r)))
+        bad.append(z3.And(b_esc[t] <= 0, settled[t] + r > B))
+        bad.append(z3.And(bc[t + 1] == B, b_true[t + 1] < B_eff))
+    s.push()
+    s.add(z3.Or(bad))
+    unsat_delayed_fl_laws = _check(s)
+    s.pop()
+
+    # (4) Guard removal CEX when B <= tau_d (B = 2, tau_d = 2 => B_eff = 0):
+    #     locked tick at bc = B clamps immediately on lockout (zero drift contraction) & B - b_true = 0!
+    s_cex = make_solver()
+    B_bad = z3.Q(2, 1)
+    bc_b = z3.Real("c13x_bc")
+    p_b, P_b = z3.Ints("c13x_p c13x_P")
+    s_cex.add(bc_b == B_bad, p_b == 2, P_b == 0)
+    s_cex.add(bc_b - z3.ToReal(p_b) <= 0)  # locked!
+    s_cex.add(bc_b + r > B_bad)            # clamps even during lockout!
+    s_cex.add(B_bad - (bc_b - z3.ToReal(P_b)) <= 0)  # zero B_eff margin!
+    cex_B_le_tau = _check(s_cex)
+
+    ok = (
+        sat_locked_and_breach == "sat"
+        and sat_clamped_active == "sat"
+        and unsat_delayed_fl_laws == "unsat"
+        and cex_B_le_tau == "sat"
+    )
+    return {
+        "passed": ok,
+        "sat_locked_and_breach_witness": sat_locked_and_breach,
+        "sat_clamped_active_witness": sat_clamped_active,
+        "unsat_delayed_fl_shift_and_bounds_violation": unsat_delayed_fl_laws,
+        "cex_without_B_gt_tau_clamps_on_lockout": cex_B_le_tau,
+    }
+
+
+def audit_14_distinct_backup_target_and_cert_checker() -> Dict[str, Any]:
+    """Audit 14 (Proposition 8d & Theorem 12a): Distinct m_bak / additive backup rate + rational power certificate."""
+    # (A) Proposition 8d: distinct m_bak in (h_floor, m_buf] and constant additive rate Delta_bak
+    s = make_solver()
+    g_act, m_buf, m_bak, B_max, h_fl, Delta_bak, x = z3.Reals(
+        "c14_gact c14_mbuf c14_mbak c14_Bmax c14_hfl c14_Delta c14_x"
+    )
+    s.add(0 < g_act, g_act < 1, B_max >= 0, h_fl < m_bak, m_bak <= m_buf)
+    s.add(0 < Delta_bak, Delta_bak < g_act * (m_bak - h_fl))
+    g_bak = Delta_bak / (m_bak - h_fl)
+    add_step = z3.If(m_bak <= x + Delta_bak, m_bak, x + Delta_bak)
+    mult_step = (1 - g_bak) * x + g_bak * m_bak
+
+    s.push()
+    s.add(h_fl < x, x < m_bak, m_bak < m_buf)
+    sat_prop8d_interior = _check(s)
+    s.pop()
+
+    s.push()
+    s.add(h_fl <= x, x <= m_bak)
+    s.add(
+        z3.Or(
+            g_bak <= 0,
+            g_bak >= g_act,
+            add_step < mult_step,
+            (1 - g_act) * x + g_act * m_buf - B_max < (1 - g_act) * x + g_act * m_bak - B_max,
+        )
+    )
+    unsat_prop8d_domination = _check(s)
+    s.pop()
+
+    # Guard removal CEX: below h_floor (x < h_fl), additive step fails to dominate multiplicative step!
+    s.push()
+    s.add(x < h_fl, x + Delta_bak < mult_step)
+    cex_below_hfloor_fails_additive = _check(s)
+    s.pop()
+
+    # (B) Theorem 12a: exact rational power certificate q_lb^den <= kappa^num vs over-optimistic q_bad CEX
+    s_cert = make_solver()
+    kappa = z3.Q(16, 19)
+    q_w5 = z3.Q(75, 76)
+    q_w2 = z3.Q(99, 100)
+    q_bad = z3.Q(999, 1000)
+
+    s_cert.push()
+    s_cert.add(z3.Or(q_w5**40 > kappa**3, q_w2**20 > kappa**1))
+    unsat_cert_power_valid = _check(s_cert)
+    s_cert.pop()
+
+    s_cert.push()
+    s_cert.add(0 < q_bad, q_bad < 1, q_bad**40 > kappa**3)
+    cex_overoptimistic_qlb_rejected = _check(s_cert)
+    s_cert.pop()
+
+    ok = (
+        sat_prop8d_interior == "sat"
+        and unsat_prop8d_domination == "unsat"
+        and cex_below_hfloor_fails_additive == "sat"
+        and unsat_cert_power_valid == "unsat"
+        and cex_overoptimistic_qlb_rejected == "sat"
+    )
+    return {
+        "passed": ok,
+        "sat_prop8d_distinct_mbak_interior": sat_prop8d_interior,
+        "unsat_prop8d_additive_domination_breach": unsat_prop8d_domination,
+        "cex_below_hfloor_additive_fails": cex_below_hfloor_fails_additive,
+        "unsat_cert_rational_power_valid": unsat_cert_power_valid,
+        "cex_overoptimistic_qlb_rejected": cex_overoptimistic_qlb_rejected,
+    }
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="SelfBoundingACICBF dual-query Z3 SMT cross-check suite.")
     parser.add_argument("--no-write", action="store_true", help="Do not write JSON report to disk (read-only mount safe).")
@@ -783,7 +1334,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     report = {
-        "suite": "SelfBoundingACICBF_Z3_DualQuery_Crosscheck_v4",
+        "suite": "SelfBoundingACICBF_Z3_DualQuery_Crosscheck_v5",
         "z3_version": z3.get_version_string(),
         "audits": {
             "1_two_rate_deficit_sign_guard": audit_1_two_rate_step_and_sign_guard(),
@@ -795,6 +1346,11 @@ def main(argv: Optional[List[str]] = None) -> int:
             "7_two_rate_rounding_and_bonferroni": audit_7_two_rate_rounding_and_bonferroni(),
             "8_pre_and_post_clamp_rounding_and_dwell": audit_8_pre_and_post_clamp_rounding_and_dwell(),
             "9_flushed_entry_guard_three_mode_safety": audit_9_flushed_entry_guard_three_mode_safety(),
+            "10_coupled_delay_rounding_escrow_and_cex": audit_10_coupled_delay_rounding_escrow_and_cex(),
+            "11_outbound_actuation_lag_reserve_shift": audit_11_outbound_actuation_lag_reserve_shift(),
+            "12_perturbed_staging_escape_and_deadlock": audit_12_perturbed_staging_escape_and_deadlock(),
+            "13_delayed_foster_lyapunov_beff_drift": audit_13_delayed_foster_lyapunov_beff_drift(),
+            "14_distinct_backup_target_and_cert_checker": audit_14_distinct_backup_target_and_cert_checker(),
         },
     }
     report["all_passed"] = all(v["passed"] for v in report["audits"].values())

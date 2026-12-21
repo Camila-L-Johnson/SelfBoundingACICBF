@@ -22,10 +22,6 @@ noncomputable def twoRateRatio (g_act g_bak : ℝ) : ℝ :=
 noncomputable def twoRateF (r s : ℝ) : ℝ :=
   (1 - r ^ s) / (1 - r)
 
-/-- Natural-number partial sum `S_k = sum_{j=0}^{k-1} e(j)`. -/
-def partialSumNat (e : ℕ → ℕ) (k : ℕ) : ℕ :=
-  (Finset.range k).sum e
-
 /-- Finite-horizon nonlinear two-rate Abel envelope `Phi_T^{2rate}`. -/
 noncomputable def phiTwoRateFinite (g_act g_bak a_tgt beta : ℝ) (T : ℕ) : ℝ :=
   let r := twoRateRatio g_act g_bak
@@ -891,5 +887,200 @@ theorem thm8d_two_rate_barrier_rounding
   · intro t he
     have hn := h_non t he
     linarith [hn, hmul_bak]
+
+/--
+Pointwise Additive-to-Multiplicative Backup Recharge Domination Lemma:
+On any interval `[h_floor, m_bak]`, a constant additive backup recharge
+`h_{t+1} ≥ min m_bak (h_t + Delta_bak)` with `0 < Delta_bak ≤ m_bak - h_floor`
+dominates the multiplicative two-rate backup recurrence with effective rate
+`g_bak := Delta_bak / (m_bak - h_floor) ∈ (0, 1]`.
+-/
+lemma additive_backup_dominates_two_rate
+    (m_bak h_floor Delta_bak : ℝ)
+    (hfl_lt : h_floor < m_bak)
+    (hD_pos : 0 < Delta_bak)
+    (hD_le : Delta_bak ≤ m_bak - h_floor) :
+    let g_bak := Delta_bak / (m_bak - h_floor)
+    0 < g_bak ∧ g_bak ≤ 1 ∧
+    ∀ x : ℝ, h_floor ≤ x → x ≤ m_bak →
+      (1 - g_bak) * x + g_bak * m_bak ≤ min m_bak (x + Delta_bak) := by
+  intro g_bak
+  have hspan_pos : 0 < m_bak - h_floor := by linarith
+  have hgb_pos : 0 < g_bak := div_pos hD_pos hspan_pos
+  have hgb_le1 : g_bak ≤ 1 := (div_le_one hspan_pos).mpr hD_le
+  have hgb_mul : g_bak * (m_bak - h_floor) = Delta_bak :=
+    div_mul_cancel₀ Delta_bak (ne_of_gt hspan_pos)
+  refine ⟨hgb_pos, hgb_le1, ?_⟩
+  intro x hx_lo hx_hi
+  refine le_min ?_ ?_
+  · nlinarith [hgb_le1, hx_hi]
+  · nlinarith [hgb_pos, hgb_mul, hx_lo]
+
+/--
+Proposition 8d (Distinct Backup Target Equilibrium `m_bak` and Constant Additive Backup Rate):
+Generalizes Theorem 8a in two physically essential directions:
+1. **Distinct Backup Target Equilibrium `m_bak ∈ (h_floor, m_buf]`**: When the backup controller
+   recharges toward a lower safe equilibrium `m_bak ≤ m_buf` at rate `0 < g_bak < g_act < 1`
+   while active breach ticks target `m_buf`, replacing `m_buf` with `m_bak` in the two-rate
+   certificate preserves infinite-horizon affine barrier safety `∀ T, h T ≥ h_floor`.
+2. **Constant Additive Backup Rate `Delta_bak > 0`**: Whenever `0 < Delta_bak < g_act * (m_bak - h_floor)`,
+   setting `g_bak := Delta_bak / (m_bak - h_floor)` yields `0 < g_bak < g_act < 1`, proves pointwise
+   domination `min m_bak (x + Delta_bak) ≥ (1 - g_bak) * x + g_bak * m_bak` on `[h_floor, m_bak]`,
+   and certifies `∀ T, h T ≥ h_floor` for ANY closed-loop trajectory obeying the additive backup
+   update whenever `h t ≥ h_floor` (including trajectories that overshoot `h t > m_bak`).
+-/
+theorem prop8d_distinct_backup_target_and_additive_rate
+    (a_tgt beta g_act m_buf m_bak B_max h_floor : ℝ)
+    (M : ℕ)
+    (hbeta_nn : 0 ≤ beta)
+    (ha_tgt_pos : 0 < a_tgt)
+    (hg_act_pos : 0 < g_act)
+    (hg_act_lt : g_act < 1)
+    (hB_nn : 0 ≤ B_max)
+    (hfl_lt_bak : h_floor < m_bak)
+    (hbak_le_buf : m_bak ≤ m_buf)
+    (hM_beta : (M : ℝ) * (1 - a_tgt) ≤ beta) :
+    (∀ (g_bak : ℝ), 0 < g_bak → g_bak < g_act →
+      ∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+        (∀ t, err t ≤ 1) →
+        (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤ suffixCap a_tgt beta k) →
+        (∀ t, err t = 1 → h (t + 1) ≥ (1 - g_act) * h t + g_act * m_buf - B_max) →
+        (∀ t, err t = 0 → h (t + 1) ≥ (1 - g_bak) * h t + g_bak * m_bak) →
+        h 0 ≥ h_floor + B_max * phiTwoRateClosed g_act g_bak a_tgt beta M →
+        m_bak - h_floor ≥ B_max * phiTwoRateClosed g_act g_bak a_tgt beta M →
+        ∀ T : ℕ, h T ≥ h_floor) ∧
+    (∀ (Delta_bak : ℝ), 0 < Delta_bak → Delta_bak < g_act * (m_bak - h_floor) →
+      let g_bak := Delta_bak / (m_bak - h_floor)
+      (0 < g_bak ∧ g_bak < g_act) ∧
+      (∀ x : ℝ, h_floor ≤ x → x ≤ m_bak →
+        (1 - g_bak) * x + g_bak * m_bak ≤ min m_bak (x + Delta_bak)) ∧
+      (∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+        (∀ t, err t ≤ 1) →
+        (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤ suffixCap a_tgt beta k) →
+        (∀ t, err t = 1 → h (t + 1) ≥ (1 - g_act) * h t + g_act * m_buf - B_max) →
+        (∀ t, err t = 0 → h_floor ≤ h t → h (t + 1) ≥ min m_bak (h t + Delta_bak)) →
+        h 0 ≥ h_floor + B_max * phiTwoRateClosed g_act g_bak a_tgt beta M →
+        m_bak - h_floor ≥ B_max * phiTwoRateClosed g_act g_bak a_tgt beta M →
+        ∀ T : ℕ, h T ≥ h_floor)) := by
+  have h_part1 :
+      ∀ (g_bak : ℝ), 0 < g_bak → g_bak < g_act →
+        ∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
+          (∀ t, err t ≤ 1) →
+          (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤ suffixCap a_tgt beta k) →
+          (∀ t, err t = 1 → h (t + 1) ≥ (1 - g_act) * h t + g_act * m_buf - B_max) →
+          (∀ t, err t = 0 → h (t + 1) ≥ (1 - g_bak) * h t + g_bak * m_bak) →
+          h 0 ≥ h_floor + B_max * phiTwoRateClosed g_act g_bak a_tgt beta M →
+          m_bak - h_floor ≥ B_max * phiTwoRateClosed g_act g_bak a_tgt beta M →
+          ∀ T : ℕ, h T ≥ h_floor := by
+    intro g_bak hg_bak_pos hg_lt h err hbin hsuf hact hnon hh0 hbak_cert
+    let h' : ℕ → ℝ := fun t => h t - h_floor
+    let m' : ℝ := m_bak - h_floor
+    have hact' : ∀ t, err t = 1 → h' (t + 1) ≥ (1 - g_act) * h' t + g_act * m' - B_max := by
+      intro t he1
+      dsimp only [h', m']
+      nlinarith [hact t he1, hbak_le_buf, hg_act_pos]
+    have hnon' : ∀ t, err t = 0 → h' (t + 1) ≥ (1 - g_bak) * h' t + g_bak * m' := by
+      intro t he0
+      dsimp only [h', m']
+      linarith [hnon t he0]
+    have hsafe := thm8a_two_rate_infinite_horizon_safety a_tgt beta g_act g_bak m' B_max M
+      hbeta_nn ha_tgt_pos hg_bak_pos hg_lt hg_act_lt hB_nn hM_beta h' err hbin hsuf
+      hact' hnon' (by dsimp only [h']; linarith) (by dsimp only [m']; linarith)
+    intro T
+    have hT := hsafe T
+    dsimp only [h'] at hT
+    linarith
+  refine ⟨h_part1, ?_⟩
+  intro Delta_bak hD_pos hD_lt
+  set g_bak := Delta_bak / (m_bak - h_floor)
+  have hspan_pos : 0 < m_bak - h_floor := by linarith
+  have hgb_pos : 0 < g_bak := div_pos hD_pos hspan_pos
+  have hgb_lt_act : g_bak < g_act := (div_lt_iff₀ hspan_pos).mpr hD_lt
+  have hD_le_span : Delta_bak ≤ m_bak - h_floor := by nlinarith [hg_act_lt, hspan_pos, hD_lt]
+  have hdom := additive_backup_dominates_two_rate m_bak h_floor Delta_bak hfl_lt_bak hD_pos hD_le_span
+  refine ⟨⟨hgb_pos, hgb_lt_act⟩, hdom.2.2, ?_⟩
+  intro h err hbin hsuf hact hnon_add hh0 hbak_cert
+  -- Nonnegativity of `phiTwoRateClosed` from `T = 0` evaluation
+  have hphi_nn : 0 ≤ phiTwoRateClosed g_act g_bak a_tgt beta M := by
+    have h0 := pwMajorant_two_rate_abel_le_closed g_act g_bak a_tgt beta M
+      hgb_pos hgb_lt_act hg_act_lt (le_of_lt ha_tgt_pos) hM_beta 0
+    simp only [pow_zero, Finset.range_zero, Finset.sum_empty, mul_zero, add_zero,
+      pwMajorant, Nat.zero_le, ↓reduceIte, Nat.cast_zero, twoRateF_zero _] at h0
+    linarith
+  -- Strong induction on `T`: at step `k + 1`, cap `h` at `m_bak` on `0..k+1` and extend synthetically
+  have h_all : ∀ T : ℕ, ∀ t ≤ T, h_floor ≤ h t := by
+    intro T
+    induction T with
+    | zero =>
+      intro t ht
+      have ht0 : t = 0 := by omega
+      rw [ht0]
+      nlinarith [hh0, hB_nn, hphi_nn]
+    | succ n ih =>
+      intro t ht
+      by_cases htn : t ≤ n
+      · exact ih t htn
+      · have hteq : t = n + 1 := by omega
+        rw [hteq]
+        let h_cap : ℕ → ℝ := Nat.rec (min m_bak (h 0)) (fun j prev =>
+          if j ≤ n then min m_bak (h (j + 1))
+          else if err j = 1 then (1 - g_act) * prev + g_act * m_bak - B_max
+          else (1 - g_bak) * prev + g_bak * m_bak)
+        have hcap_eq : ∀ j ≤ n + 1, h_cap j = min m_bak (h j) := by
+          intro j hj
+          cases j with
+          | zero => rfl
+          | succ m =>
+            change (if m ≤ n then min m_bak (h (m + 1)) else _) = min m_bak (h (m + 1))
+            have hmn : m ≤ n := by omega
+            simp [hmn]
+        have hcap_act : ∀ j, err j = 1 → h_cap (j + 1) ≥ (1 - g_act) * h_cap j + g_act * m_bak - B_max := by
+          intro j he1
+          by_cases hjn : j ≤ n
+          · rw [hcap_eq (j + 1) (by omega), hcap_eq j (by omega)]
+            have hle_m : min m_bak (h j) ≤ m_bak := min_le_left _ _
+            have hle_h : min m_bak (h j) ≤ h j := min_le_right _ _
+            have h1g_pos : 0 < 1 - g_act := by linarith
+            have hstep := hact j he1
+            refine le_min ?_ ?_
+            · nlinarith [hle_m, h1g_pos, hB_nn]
+            · nlinarith [hstep, hle_h, h1g_pos, hbak_le_buf, hg_act_pos]
+          · change (if j ≤ n then min m_bak (h (j + 1))
+              else if err j = 1 then (1 - g_act) * h_cap j + g_act * m_bak - B_max
+              else (1 - g_bak) * h_cap j + g_bak * m_bak) ≥ _
+            simp [hjn, he1]
+        have hcap_non : ∀ j, err j = 0 → h_cap (j + 1) ≥ (1 - g_bak) * h_cap j + g_bak * m_bak := by
+          intro j he0
+          by_cases hjn : j ≤ n
+          · rw [hcap_eq (j + 1) (by omega), hcap_eq j (by omega)]
+            have hfl_j : h_floor ≤ h j := ih j hjn
+            have hfl_cap : h_floor ≤ min m_bak (h j) := le_min (le_of_lt hfl_lt_bak) hfl_j
+            have hdom_j := hdom.2.2 (min m_bak (h j)) hfl_cap (min_le_left _ _)
+            have hadd_j := hnon_add j he0 hfl_j
+            have hmin_mono : min m_bak (min m_bak (h j) + Delta_bak) ≤ min m_bak (h j + Delta_bak) :=
+              min_le_min (le_refl _) (by linarith [min_le_right m_bak (h j)])
+            have hcap_lb : min m_bak (min m_bak (h j) + Delta_bak) ≤ min m_bak (h (j + 1)) :=
+              le_min (min_le_left _ _) (le_trans hmin_mono hadd_j)
+            linarith
+          · change (if j ≤ n then min m_bak (h (j + 1))
+              else if err j = 1 then (1 - g_act) * h_cap j + g_act * m_bak - B_max
+              else (1 - g_bak) * h_cap j + g_bak * m_bak) ≥ _
+            simp [hjn, he0]
+        have hhcap0 : h_cap 0 ≥ h_floor + B_max * phiTwoRateClosed g_act g_bak a_tgt beta M := by
+          change min m_bak (h 0) ≥ _
+          exact le_min (by linarith) hh0
+        let h_shift : ℕ → ℝ := fun j => h_cap j - h_floor
+        have hsafe_cap := thm8a_two_rate_infinite_horizon_safety a_tgt beta g_act g_bak
+          (m_bak - h_floor) B_max M hbeta_nn ha_tgt_pos hgb_pos hgb_lt_act hg_act_lt hB_nn hM_beta
+          h_shift err hbin hsuf
+          (fun j he1 => by dsimp only [h_shift]; linarith [hcap_act j he1])
+          (fun j he0 => by dsimp only [h_shift]; linarith [hcap_non j he0])
+          (by dsimp only [h_shift]; linarith) hbak_cert (n + 1)
+        dsimp only [h_shift] at hsafe_cap
+        rw [hcap_eq (n + 1) (le_refl _)] at hsafe_cap
+        have hmin_ge : h_floor ≤ min m_bak (h (n + 1)) := by linarith
+        exact le_trans hmin_ge (min_le_right _ _)
+  intro T
+  exact h_all T T (le_refl T)
 
 end SelfBoundingACICBF

@@ -30,6 +30,10 @@ noncomputable def phiInfClosed (gamma a_tgt beta : ℝ) (M : ℕ) : ℝ :=
     (1 - gamma) ^ M * (a_tgt * ((M : ℝ) + 1 / gamma) + beta)
 
 
+/-- Natural-number partial sum `S_k = sum_{j=0}^{k-1} e(j)`. -/
+def partialSumNat (e : ℕ → ℕ) (k : ℕ) : ℕ :=
+  (Finset.range k).sum e
+
 /-- Helper: reversed discrete Sturmian binary schedule `e*_t = c_{T - t} - c_{T - t - 1}` for `t < T`. -/
 noncomputable def sturmianRev (a_tgt beta : ℝ) (T t : ℕ) : ℝ :=
   if t < T then ((suffixCap a_tgt beta (T - t) - suffixCap a_tgt beta (T - t - 1) : ℤ) : ℝ) else 0
@@ -55,6 +59,121 @@ theorem abel_summation_geom (gamma : ℝ) (e : ℕ → ℝ) (T : ℕ) :
       rw [Finset.sum_range_succ]
     rw [hps]
     ring
+
+/--
+Abstract Monotone-Concave Abel Summation Combinator:
+For ANY function `F : ℕ → ℝ` with `F 0 = 0`, nonnegative non-increasing discrete increments
+`0 ≤ ΔF (s + 1) ≤ ΔF s` (where `ΔF s := F (s + 1) - F s`), ANY nonnegative non-increasing
+weight schedule `w : ℕ → ℝ` (`0 ≤ w k`, `w (k + 1) ≤ w k`), and ANY binary sequence
+`e : ℕ → ℕ` (`e j ≤ 1`):
+1. Exact subtraction-free Abel identity transforming the `ΔF(S_j)`-weighted sum into a
+   nonnegative-weight sum over `F(S_k)` (specializing to uniform linear Abel at `F s = s`,
+   `w j = (1 - g)^j`, and nonlinear two-rate Abel at `F s = (1 - κ^s)/(1 - κ)`, `w j = (1 - g_bak)^j`).
+2. Monotone envelope upper bound against ANY integer prefix cap `cap : ℕ → ℕ` (`S_k ≤ cap k`).
+3. Concavity diminishing-returns consequences: tangent linearization `F s ≤ F M + (s - M) * ΔF M`
+   for `M ≤ s`, and subadditivity `F (a + b) ≤ F a + F b`.
+-/
+theorem abel_summation_concave
+    (F : ℕ → ℝ)
+    (w : ℕ → ℝ)
+    (e : ℕ → ℕ)
+    (cap : ℕ → ℕ)
+    (T : ℕ)
+    (hF0 : F 0 = 0)
+    (hF_mono : ∀ s : ℕ, 0 ≤ F (s + 1) - F s)
+    (hF_conc : ∀ s : ℕ, F (s + 2) - F (s + 1) ≤ F (s + 1) - F s)
+    (hw_nn : ∀ k : ℕ, 0 ≤ w k)
+    (hw_anti : ∀ k : ℕ, w (k + 1) ≤ w k)
+    (h_bin : ∀ j : ℕ, e j ≤ 1)
+    (h_cap : ∀ k ≤ T, partialSumNat e k ≤ cap k) :
+    ((Finset.range T).sum (fun j => w j * (F (partialSumNat e j + 1) - F (partialSumNat e j)) * (e j : ℝ)) =
+      w T * F (partialSumNat e T) +
+        (Finset.range T).sum (fun k => (w k - w (k + 1)) * F (partialSumNat e (k + 1)))) ∧
+    ((Finset.range T).sum (fun j => w j * (F (partialSumNat e j + 1) - F (partialSumNat e j)) * (e j : ℝ)) ≤
+      w T * F (cap T) +
+        (Finset.range T).sum (fun k => (w k - w (k + 1)) * F (cap (k + 1)))) ∧
+    (∀ s M : ℕ, M ≤ s → F s ≤ F M + ((s - M : ℕ) : ℝ) * (F (M + 1) - F M)) ∧
+    (∀ a b : ℕ, F (a + b) ≤ F a + F b) := by
+  have hF_step_eq : ∀ j : ℕ,
+      F (partialSumNat e (j + 1)) - F (partialSumNat e j) =
+        (F (partialSumNat e j + 1) - F (partialSumNat e j)) * (e j : ℝ) := by
+    intro j
+    have hps : partialSumNat e (j + 1) = partialSumNat e j + e j := by
+      unfold partialSumNat; rw [Finset.sum_range_succ]
+    rw [hps]
+    have hcases : e j = 0 ∨ e j = 1 := by have := h_bin j; omega
+    rcases hcases with h0 | h1
+    · rw [h0]; simp
+    · rw [h1]; simp
+  have h_id : ∀ n : ℕ,
+      (Finset.range n).sum (fun j => w j * (F (partialSumNat e j + 1) - F (partialSumNat e j)) * (e j : ℝ)) =
+        w n * F (partialSumNat e n) +
+          (Finset.range n).sum (fun k => (w k - w (k + 1)) * F (partialSumNat e (k + 1))) := by
+    intro n
+    induction n with
+    | zero => simp [partialSumNat, hF0]
+    | succ m ih =>
+      rw [Finset.sum_range_succ, ih, Finset.sum_range_succ]
+      have hst := hF_step_eq m
+      have hrew : w m * (F (partialSumNat e m + 1) - F (partialSumNat e m)) * (e m : ℝ) =
+          w m * (F (partialSumNat e (m + 1)) - F (partialSumNat e m)) := by
+        rw [mul_assoc, hst]
+      rw [hrew]
+      ring
+  have hF_le_mono : ∀ a b : ℕ, a ≤ b → F a ≤ F b := by
+    intro a b hab
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
+    induction d with
+    | zero => simp
+    | succ k ih =>
+      have hstep := hF_mono (a + k)
+      have hidx : a + (k + 1) = (a + k) + 1 := by omega
+      rw [hidx]
+      linarith [ih (by omega)]
+  have h_delta_anti : ∀ a b : ℕ, a ≤ b → F (b + 1) - F b ≤ F (a + 1) - F a := by
+    intro a b hab
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
+    induction d with
+    | zero => simp
+    | succ k ih =>
+      have hstep := hF_conc (a + k)
+      have hidx : a + (k + 1) = (a + k) + 1 := by omega
+      rw [hidx]
+      linarith [ih (by omega)]
+  have h_bound :
+      (Finset.range T).sum (fun j => w j * (F (partialSumNat e j + 1) - F (partialSumNat e j)) * (e j : ℝ)) ≤
+        w T * F (cap T) +
+          (Finset.range T).sum (fun k => (w k - w (k + 1)) * F (cap (k + 1))) := by
+    rw [h_id T]
+    refine add_le_add ?_ ?_
+    · exact mul_le_mul_of_nonneg_left (hF_le_mono _ _ (h_cap T (le_refl T))) (hw_nn T)
+    · refine Finset.sum_le_sum (fun k hk => ?_)
+      have hk1 : k + 1 ≤ T := Finset.mem_range.mp hk
+      exact mul_le_mul_of_nonneg_left (hF_le_mono _ _ (h_cap (k + 1) hk1)) (by linarith [hw_anti k])
+  have h_tangent : ∀ s M : ℕ, M ≤ s → F s ≤ F M + ((s - M : ℕ) : ℝ) * (F (M + 1) - F M) := by
+    intro s M hMs
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hMs
+    have hsub : M + d - M = d := by omega
+    rw [hsub]
+    induction d with
+    | zero => simp
+    | succ k ih =>
+      have hidx : M + (k + 1) = (M + k) + 1 := by omega
+      have hda := h_delta_anti M (M + k) (by omega)
+      have hih := ih (by omega) (by omega)
+      rw [hidx]
+      push_cast
+      linarith
+  have h_subadd : ∀ a b : ℕ, F (a + b) ≤ F a + F b := by
+    intro a b
+    induction b with
+    | zero => simp [hF0]
+    | succ k ih =>
+      have hidx : a + (k + 1) = (a + k) + 1 := by omega
+      have hda := h_delta_anti k (a + k) (by omega)
+      rw [hidx]
+      linarith
+  exact ⟨h_id T, h_bound, h_tangent, h_subadd⟩
 
 /-- Unrolled discrete Gronwall recurrence for Margin-Shifted ISSf-CBF with interior recharge. -/
 theorem issf_cbf_unrolled_gronwall

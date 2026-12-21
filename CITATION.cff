@@ -3,7 +3,7 @@ title: "Self-Bounding Fail-Closed Adaptive Conformal Inference as a Token-Bucket
 message: "If you use this Lean 4 formalization, reference shield, or diagnostic suite, please cite it using the metadata below."
 type: software
 license: Apache-2.0
-version: "1.1.0"
+version: "1.1.1"
 date-released: "2026-12-15"
 repository-code: "https://github.com/Camila-L-Johnson/SelfBoundingACICBF"
 authors:
@@ -21,7 +21,7 @@ keywords:
 abstract: >-
   Machine-checked Lean 4 (v4.30.0) formalization (64 primary declarations
   within 112 source-authored theorems and lemmas, 48 definitions, and 3
-  inductive/structure types across 8 domain modules totaling 8,056 domain
+  inductive/structure types across 8 domain modules totaling 8,258 domain
   LOC, audited reverse-exhaustively by module provenance), computable
   rational certificate checker and executable shield (ExecutableShield.lean
   and shield_oracle), zero-dependency O(1) exact-Fraction reference shield,

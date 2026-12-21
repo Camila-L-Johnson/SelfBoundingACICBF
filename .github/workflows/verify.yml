@@ -59,7 +59,7 @@ jobs:
           OUT=$(lake env lean -DwarningAsError=true SelfBoundingACICBF/AxiomCheck.lean)
           echo "$OUT"
           echo "$OUT" | grep -Fq "AXIOM AUDIT PASSED: 64/64 primary declarations"
-          echo "$OUT" | grep -Fq "463 elaborated SelfBoundingACICBF .thmInfo constants"
+          echo "$OUT" | grep -Fq "464 elaborated SelfBoundingACICBF .thmInfo constants"
           echo "$OUT" | grep -Fq "149 .defnInfo constants"
           echo "$OUT" | grep -Fq "3 .recInfo constants"
           echo "$OUT" | grep -Fq "strictly within [propext, Classical.choice, Quot.sound]."

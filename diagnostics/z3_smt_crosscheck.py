@@ -22,15 +22,21 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import z3
+
+
+_SMT2_RECORDS: Optional[List[Tuple[str, int, str]]] = None
+_SMT2_CURRENT_AUDIT: str = "audit"
+_SMT2_QUERY_IDX: int = 0
 
 
 def _atomic_write_lf(out_path: Path, payload: str) -> None:
     """Atomically write UTF-8 text with strict LF line endings."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=str(out_path.parent))
+    suffix = out_path.suffix if out_path.suffix else ".tmp"
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=suffix, dir=str(out_path.parent))
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
@@ -55,8 +61,17 @@ def make_solver(timeout_ms: int = 30000, seed: int = 42) -> z3.Solver:
     return s
 
 
-def _check(s: z3.Solver) -> str:
+def _check(s: z3.Solver, label: Optional[str] = None) -> str:
     """Fail-closed solver invocation preserving `reason_unknown()` diagnostics."""
+    global _SMT2_QUERY_IDX
+    if _SMT2_RECORDS is not None:
+        _SMT2_QUERY_IDX += 1
+        smt2_body = s.to_smt2().replace("\r\n", "\n")
+        if label:
+            smt2_body = f"; label: {label}\n{smt2_body}"
+        if not smt2_body.endswith("\n"):
+            smt2_body += "\n"
+        _SMT2_RECORDS.append((_SMT2_CURRENT_AUDIT, _SMT2_QUERY_IDX, smt2_body))
     res = s.check()
     if res == z3.unknown:
         return f"unknown:{s.reason_unknown()}"
@@ -1327,31 +1342,58 @@ def audit_14_distinct_backup_target_and_cert_checker() -> Dict[str, Any]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    global _SMT2_RECORDS, _SMT2_CURRENT_AUDIT, _SMT2_QUERY_IDX
     parser = argparse.ArgumentParser(description="SelfBoundingACICBF dual-query Z3 SMT cross-check suite.")
     parser.add_argument("--no-write", action="store_true", help="Do not write JSON report to disk (read-only mount safe).")
     parser.add_argument("--output", type=Path, default=None, help="Custom output JSON path (ignored when --no-write is set).")
     parser.add_argument("--write-on-fail", action="store_true", help="Allow overwriting report even if all_passed is False.")
+    parser.add_argument(
+        "--emit-smt2",
+        type=Path,
+        default=None,
+        help="Optional directory to write deterministic UTF-8 LF .smt2 query files.",
+    )
     args = parser.parse_args(argv)
+
+    audit_specs = [
+        ("1_two_rate_deficit_sign_guard", audit_1_two_rate_step_and_sign_guard),
+        ("2_prop8c_damped_recharge_guard", audit_2_prop8c_damped_guard),
+        ("3_pathwise_token_conservation", audit_3_pathwise_conservation),
+        ("4_raw_delay_tight_suffix_and_dwell", audit_4_raw_delay_tight_suffix_and_dwell),
+        ("5_credit_escrow_guard_and_delay_free_dwell", audit_5_credit_escrow_guard_and_delay_free_dwell),
+        ("6_ack_tracked_variable_delay_and_v1_reserve_floor", audit_6_ack_tracked_variable_delay_and_v1_reserve_floor),
+        ("7_two_rate_rounding_and_bonferroni", audit_7_two_rate_rounding_and_bonferroni),
+        ("8_pre_and_post_clamp_rounding_and_dwell", audit_8_pre_and_post_clamp_rounding_and_dwell),
+        ("9_flushed_entry_guard_three_mode_safety", audit_9_flushed_entry_guard_three_mode_safety),
+        ("10_coupled_delay_rounding_escrow_and_cex", audit_10_coupled_delay_rounding_escrow_and_cex),
+        ("11_outbound_actuation_lag_reserve_shift", audit_11_outbound_actuation_lag_reserve_shift),
+        ("12_perturbed_staging_escape_and_deadlock", audit_12_perturbed_staging_escape_and_deadlock),
+        ("13_delayed_foster_lyapunov_beff_drift", audit_13_delayed_foster_lyapunov_beff_drift),
+        ("14_distinct_backup_target_and_cert_checker", audit_14_distinct_backup_target_and_cert_checker),
+    ]
+
+    audits_out: Dict[str, Any] = {}
+    smt2_records: Optional[List[Tuple[str, int, str]]] = [] if args.emit_smt2 is not None else None
+    _SMT2_RECORDS = smt2_records
+    try:
+        for audit_key, audit_fn in audit_specs:
+            _SMT2_CURRENT_AUDIT = audit_key
+            _SMT2_QUERY_IDX = 0
+            audits_out[audit_key] = audit_fn()
+    finally:
+        _SMT2_RECORDS = None
+        _SMT2_CURRENT_AUDIT = "audit"
+        _SMT2_QUERY_IDX = 0
+
+    if args.emit_smt2 is not None and smt2_records is not None:
+        args.emit_smt2.mkdir(parents=True, exist_ok=True)
+        for audit_key, idx, smt2_text in smt2_records:
+            _atomic_write_lf(args.emit_smt2 / f"{audit_key}_{idx:02d}.smt2", smt2_text)
 
     report = {
         "suite": "SelfBoundingACICBF_Z3_DualQuery_Crosscheck_v5",
         "z3_version": z3.get_version_string(),
-        "audits": {
-            "1_two_rate_deficit_sign_guard": audit_1_two_rate_step_and_sign_guard(),
-            "2_prop8c_damped_recharge_guard": audit_2_prop8c_damped_guard(),
-            "3_pathwise_token_conservation": audit_3_pathwise_conservation(),
-            "4_raw_delay_tight_suffix_and_dwell": audit_4_raw_delay_tight_suffix_and_dwell(),
-            "5_credit_escrow_guard_and_delay_free_dwell": audit_5_credit_escrow_guard_and_delay_free_dwell(),
-            "6_ack_tracked_variable_delay_and_v1_reserve_floor": audit_6_ack_tracked_variable_delay_and_v1_reserve_floor(),
-            "7_two_rate_rounding_and_bonferroni": audit_7_two_rate_rounding_and_bonferroni(),
-            "8_pre_and_post_clamp_rounding_and_dwell": audit_8_pre_and_post_clamp_rounding_and_dwell(),
-            "9_flushed_entry_guard_three_mode_safety": audit_9_flushed_entry_guard_three_mode_safety(),
-            "10_coupled_delay_rounding_escrow_and_cex": audit_10_coupled_delay_rounding_escrow_and_cex(),
-            "11_outbound_actuation_lag_reserve_shift": audit_11_outbound_actuation_lag_reserve_shift(),
-            "12_perturbed_staging_escape_and_deadlock": audit_12_perturbed_staging_escape_and_deadlock(),
-            "13_delayed_foster_lyapunov_beff_drift": audit_13_delayed_foster_lyapunov_beff_drift(),
-            "14_distinct_backup_target_and_cert_checker": audit_14_distinct_backup_target_and_cert_checker(),
-        },
+        "audits": audits_out,
     }
     report["all_passed"] = all(v["passed"] for v in report["audits"].values())
     payload = json.dumps(report, indent=2, allow_nan=False) + "\n"

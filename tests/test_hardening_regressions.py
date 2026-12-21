@@ -39,6 +39,7 @@ if str(REPO_ROOT / "diagnostics") not in sys.path:
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import benchmark_evaluation as be  # noqa: E402
 import check_paper_parity as cpp  # noqa: E402
 import run_diagnostics as rd  # noqa: E402
 from shield.reference_shield import SelfBoundingShield, _phi_uniform, compute_safe_envelope  # noqa: E402
@@ -1004,8 +1005,8 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         self.assertTrue(res["ok"], f"Parity check failed: {res['errors']}")
         self.assertEqual(res["audited_decls_count"], 64)
         self.assertEqual(res["source_thms_lemmas_count"], 112)
-        self.assertEqual(res["domain_lean_loc"], 8056)
-        self.assertEqual(res["combined_lean_loc"], 8236)
+        self.assertEqual(res["domain_lean_loc"], 8258)
+        self.assertEqual(res["combined_lean_loc"], 8438)
         self.assertEqual(res["z3_audits"], 14)
 
     def test_cli_under_optimize_flag(self) -> None:
@@ -1165,7 +1166,7 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
             # Mutation 6: .zenodo.json version mismatch vs CITATION.cff must fail closed
             zp = copy_root / ".zenodo.json"
             orig_zp = zp.read_bytes()
-            zp.write_bytes(orig_zp.replace(b'"1.1.0"', b'"9.9.9"'))
+            zp.write_bytes(orig_zp.replace(b'"1.1.1"', b'"9.9.9"'))
             r6 = cpp.check_parity(copy_root)
             self.assertFalse(r6["ok"])
             zp.write_bytes(orig_zp)
@@ -1254,6 +1255,148 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
             self.assertEqual(a14["cex_below_hfloor_additive_fails"], "sat")
             self.assertEqual(a14["unsat_cert_rational_power_valid"], "unsat")
             self.assertEqual(a14["cex_overoptimistic_qlb_rejected"], "sat")
+
+    def test_settle_tick_and_oracle_invalid_tick_rejections(self) -> None:
+        sh = SelfBoundingShield(
+            a_max=Fraction(1, 50),
+            g_aci=Fraction(1, 250),
+            a_tgt=Fraction(1, 20),
+            tau_d=2,
+            g_act=Fraction(1, 5),
+            g_bak=Fraction(1, 20),
+            B_max=1,
+            m_buf=Fraction(9, 1),
+            h_floor=Fraction(1, 4),
+            d_a=Fraction(1, 10000),
+            d_h=Fraction(1, 40),
+            tau_act=2,
+            h_handoff=Fraction(15, 2),
+        )
+        self.assertEqual(sh.step_dispatch(h_val=Fraction(9, 1), simplex_feasible=False), ("aci", 1))
+        self.assertEqual(sh.in_flight, 1)
+        with self.assertRaises(ValueError):
+            sh.settle_tick(ack_count=1, breach_count=2, eta=0)
+        with self.assertRaises(ValueError):
+            sh.settle_tick(ack_count=2, breach_count=0, eta=0)
+        with self.assertRaises(ValueError):
+            sh.settle_tick(ack_count=1, breach_count=0, eta=Fraction(1, 5000))
+        with self.assertRaises(ValueError):
+            sh.settle_tick(ack_count=1, breach_count=0, eta=Fraction(-1, 5000))
+        sh.settle_tick(ack_count=1, breach_count=0, eta=Fraction(-1, 10000))
+        self.assertEqual(sh.in_flight, 0)
+
+        oracle_bin = None
+        for cand in (
+            REPO_ROOT / "lean4" / ".lake" / "build" / "bin" / "shield_oracle",
+            REPO_ROOT / "lean4" / ".lake" / "build" / "bin" / "shield_oracle.exe",
+        ):
+            if cand.is_file():
+                oracle_bin = cand
+                break
+        if oracle_bin is not None:
+            w5_args = be.CFG_WITNESS5_ARGS
+            p_ok = subprocess.run(
+                [str(oracle_bin), "sim", *w5_args],
+                input="9 0 0 0 0\n9 0 1 0 -1/10000\n",
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(p_ok.returncode, 0, p_ok.stderr)
+            parsed = json.loads(p_ok.stdout)
+            self.assertTrue(parsed.get("cert_ok"))
+            self.assertEqual(parsed.get("ticks"), 2)
+
+            invalid_inputs = (
+                "9 0 0 0 0\n9 0 1 2 0\n",
+                "9 0 0 0 0\n9 0 3 0 0\n",
+                "9 0 0 0 0\n9 0 1 0 1/5000\n",
+                "9 0 0 0 0\n9 0 1 0 -1/5000\n",
+            )
+            for bad_stdin in invalid_inputs:
+                p_bad = subprocess.run(
+                    [str(oracle_bin), "sim", *w5_args],
+                    input=bad_stdin,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(p_bad.returncode, 0, f"shield_oracle unexpectedly accepted: {bad_stdin!r}")
+
+    def test_z3_leaf_query_recursive_counter(self) -> None:
+        audit4_nested = {
+            "passed": True,
+            "horizons": {
+                "tau_1": {"sat_witness": "sat", "unsat_suffix_violation": "unsat"},
+                "tau_2": {"sat_witness": "sat", "unsat_suffix_violation": "unsat"},
+            },
+            "sat_raw_dwell_sharp_tau1_D9": "sat",
+            "unsat_raw_dwell_tau1_D10": "unsat",
+        }
+        self.assertEqual(be._count_z3_leaf_queries(audit4_nested), 6)
+        z3_rep = json.loads((REPO_ROOT / "diagnostics" / "z3_crosscheck_report.json").read_text(encoding="utf-8"))
+        self.assertEqual(be._count_z3_leaf_queries(z3_rep["audits"]), 73)
+
+    def test_lean_import_allowlist_and_manifest_transitive_sha_guards(self) -> None:
+        _, clean_errs = cpp.check_lean_imports_and_manifest(REPO_ROOT)
+        self.assertEqual(clean_errs, [], f"Clean repo failed import/manifest check: {clean_errs}")
+
+        with tempfile.TemporaryDirectory() as td:
+            copy_root = Path(td) / "repo"
+            shutil.copytree(
+                REPO_ROOT,
+                copy_root,
+                ignore=shutil.ignore_patterns(".git", ".lake", "__pycache__", "*.olean", "build"),
+            )
+            tb_path = copy_root / "lean4" / "SelfBoundingACICBF" / "TokenBucket.lean"
+            orig_tb = tb_path.read_bytes()
+            tb_path.write_bytes(b"import Plausible\n" + orig_tb)
+            _, errs_imp = cpp.check_lean_imports_and_manifest(copy_root)
+            self.assertTrue(any("Plausible" in e for e in errs_imp), f"Expected import Plausible error: {errs_imp}")
+            tb_path.write_bytes(orig_tb)
+
+            mf_path = copy_root / "lean4" / "lake-manifest.json"
+            orig_mf = mf_path.read_bytes()
+            mf_obj = json.loads(orig_mf.decode("utf-8"))
+            for pkg in mf_obj["packages"]:
+                if pkg["name"] == "plausible":
+                    pkg["inherited"] = False
+            mf_path.write_bytes((json.dumps(mf_obj, indent=2) + "\n").encode("utf-8"))
+            _, errs_inh = cpp.check_lean_imports_and_manifest(copy_root)
+            self.assertTrue(any("inherited=false" in e for e in errs_inh), f"Expected inherited=false error: {errs_inh}")
+
+            mf_obj2 = json.loads(orig_mf.decode("utf-8"))
+            mf_obj2["packages"][1]["rev"] = "abc123"
+            mf_path.write_bytes((json.dumps(mf_obj2, indent=2) + "\n").encode("utf-8"))
+            _, errs_sha = cpp.check_lean_imports_and_manifest(copy_root)
+            self.assertTrue(any("40-char" in e for e in errs_sha), f"Expected short SHA error: {errs_sha}")
+
+    def test_z3_emit_smt2_no_write(self) -> None:
+        try:
+            import z3  # type: ignore[import-not-found]  # noqa: F401
+        except ImportError:
+            self.skipTest("z3-solver not installed in current environment")
+
+        with tempfile.TemporaryDirectory() as td:
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "diagnostics" / "z3_smt_crosscheck.py"),
+                    "--no-write",
+                    "--emit-smt2",
+                    td,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            smt2_files = sorted(Path(td).glob("*.smt2"))
+            self.assertEqual(len(smt2_files), 73)
+            for smt2_p in smt2_files:
+                raw = smt2_p.read_bytes()
+                self.assertGreater(len(raw), 0)
+                self.assertEqual(raw.count(b"\r\n"), 0, f"CRLF in {smt2_p.name}")
 
 
 if __name__ == "__main__":

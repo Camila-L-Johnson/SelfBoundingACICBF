@@ -112,6 +112,12 @@ private def runSimLoop (c : RatConfig) (lines : List String) : Except String (Li
       let some brC := brS.toNat? | throw s!"Invalid breach_count at tick {tick}: {brS}"
       let some etaVal := parseRat? etaS | throw s!"Invalid eta at tick {tick}: {etaS}"
       let (stMid, modeOut, actOut) := execStepDispatch c st hVal sf
+      if brC > ackC then
+        throw s!"Invalid ACK counts at tick {tick}: breach_count={brC} exceeds ack_count={ackC}"
+      if ackC > stMid.in_flight then
+        throw s!"Invalid ACK count at tick {tick}: ack_count={ackC} exceeds in_flight={stMid.in_flight}"
+      if decide (etaVal < -c.d_a) || decide (c.d_a < etaVal) then
+        throw s!"Invalid perturbation at tick {tick}: |eta| exceeds d_a"
       let stPost := execSettleTick c stMid ackC brC etaVal
       let eObsPost := execEObs c stPost
       let row :=

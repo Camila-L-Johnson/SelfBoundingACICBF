@@ -36,7 +36,7 @@ EXPECTED_AUDITED_DECLS = 64
 EXPECTED_SOURCE_THMS_LEMMAS = 112
 EXPECTED_SOURCE_DEFS = 48
 EXPECTED_SOURCE_TYPES = 3
-EXPECTED_KERNEL_THM_INFO = 463
+EXPECTED_KERNEL_THM_INFO = 464
 EXPECTED_KERNEL_DEFN_INFO = 149
 EXPECTED_KERNEL_REC_INFO = 3
 EXPECTED_Z3_AUDITS = 14
@@ -221,6 +221,86 @@ def extract_tex_lean_ids(tex_clean: str) -> Tuple[Set[str], Set[str]]:
     return leanid_all, leanid_all | texttt_lean
 
 
+ALLOWED_LEAN_EXACT_IMPORTS = frozenset({"Mathlib.Tactic", "Lean", "SelfBoundingACICBF"})
+
+
+def _reject_nonfinite(val: str) -> object:
+    raise ValueError(f"Non-finite JSON constant rejected: {val}")
+
+
+def count_z3_leaf_queries(obj: object) -> int:
+    """Recursively count leaf Z3 query result strings in nested audit structures."""
+    if isinstance(obj, dict):
+        return sum(count_z3_leaf_queries(v) for k, v in obj.items() if k != "passed")
+    if isinstance(obj, (list, tuple)):
+        return sum(count_z3_leaf_queries(item) for item in obj)
+    if isinstance(obj, str) and (obj in ("sat", "unsat") or obj.startswith("unknown")):
+        return 1
+    return 0
+
+
+def check_lean_imports_and_manifest(repo_root: Path) -> Tuple[Dict[str, int], List[str]]:
+    """Enforce Lean module import allowlist and lake-manifest.json transitive SHA provenance."""
+    errors: List[str] = []
+    lean_root = repo_root / "lean4"
+    lean_pkg_dir = lean_root / "SelfBoundingACICBF"
+    lean_files = sorted(lean_pkg_dir.glob("*.lean")) + [
+        lean_root / "SelfBoundingACICBF.lean",
+        lean_root / "ShieldOracleMain.lean",
+    ]
+    checked_files = 0
+    for lf in lean_files:
+        if not lf.is_file():
+            errors.append(f"Missing expected Lean file for import audit: {lf.relative_to(repo_root)}")
+            continue
+        checked_files += 1
+        clean = strip_lean_comments(lf.read_text(encoding="utf-8"))
+        for ln in clean.splitlines():
+            m_imp = re.match(r"^\s*import\s+(.+?)\s*$", ln)
+            if not m_imp:
+                continue
+            for mod in m_imp.group(1).split():
+                if mod not in ALLOWED_LEAN_EXACT_IMPORTS and not mod.startswith("SelfBoundingACICBF."):
+                    errors.append(
+                        f"Disallowed Lean import '{mod}' in {lf.relative_to(repo_root)} "
+                        "(must be Mathlib.Tactic, Lean, SelfBoundingACICBF, or SelfBoundingACICBF.*)"
+                    )
+
+    manifest_path = lean_root / "lake-manifest.json"
+    pkg_count = 0
+    if not manifest_path.is_file():
+        errors.append("Missing lean4/lake-manifest.json")
+    else:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite)
+        pkgs = manifest.get("packages")
+        if not isinstance(pkgs, list) or not pkgs:
+            errors.append("lean4/lake-manifest.json missing non-empty packages list")
+        else:
+            non_inherited: List[str] = []
+            for pkg in pkgs:
+                pkg_count += 1
+                if not isinstance(pkg, dict):
+                    errors.append(f"Invalid package entry in lean4/lake-manifest.json: {pkg!r}")
+                    continue
+                pname = str(pkg.get("name") or "")
+                inh = pkg.get("inherited")
+                rev = pkg.get("rev")
+                if inh is False:
+                    non_inherited.append(pname)
+                elif inh is not True:
+                    errors.append(f"lake-manifest.json package '{pname}' has non-boolean inherited={inh!r}")
+                if not isinstance(rev, str) or not re.fullmatch(r"[0-9a-f]{40}", rev):
+                    errors.append(
+                        f"lake-manifest.json package '{pname}' has invalid 40-char lowercase hex rev: {rev!r}"
+                    )
+            if non_inherited != ["mathlib"]:
+                errors.append(
+                    f"lake-manifest.json must have ['mathlib'] as sole inherited=false package; found {non_inherited}"
+                )
+
+    return {"lean_imports_checked": checked_files, "lake_manifest_packages": pkg_count}, errors
+
+
 def _extract_bib_entries(bib_text: str) -> Dict[str, str]:
     """Parse BibTeX entries keyed by citation key."""
     entries: Dict[str, str] = {}
@@ -306,6 +386,8 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         errors.append(f"Expected {EXPECTED_AUDITED_DECLS} audited declarations; found {len(audited)}")
     loc_by_mod, thms_by_mod, declared_thms, all_declared_ids, defs_cnt, types_cnt, lean_errs = collect_lean_stats(lean_dir)
     errors.extend(lean_errs)
+    import_summary, import_errs = check_lean_imports_and_manifest(repo_root)
+    errors.extend(import_errs)
     if len(declared_thms) != EXPECTED_SOURCE_THMS_LEMMAS:
         errors.append(f"Expected {EXPECTED_SOURCE_THMS_LEMMAS} source theorems/lemmas; found {len(declared_thms)}")
     if defs_cnt != EXPECTED_SOURCE_DEFS:
@@ -479,6 +561,28 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
     z3_ver = z3_rep.get("z3_version")
     if not isinstance(z3_ver, str) or not z3_ver.strip() or z3_ver not in tex_clean:
         errors.append(f"z3_version '{z3_ver}' missing or not found in paper/main.tex")
+
+    req_z3_path = repo_root / "requirements-z3.txt"
+    z3_wheel_hashes_count = 0
+    if not req_z3_path.is_file():
+        errors.append("Missing requirements-z3.txt")
+    else:
+        req_z3_txt = req_z3_path.read_text(encoding="utf-8")
+        z3_wheel_hashes_count = len(re.findall(r"--hash=sha256:[0-9a-f]{64}\b", req_z3_txt))
+        if f"{z3_wheel_hashes_count} wheel SHA-256" not in tex_no_break:
+            errors.append(
+                f"paper/main.tex missing exact Z3 wheel hash count '{z3_wheel_hashes_count} wheel SHA-256'"
+            )
+
+    z3_leaf_subqueries_count = count_z3_leaf_queries(z3_audits)
+    if (
+        f"{z3_leaf_subqueries_count} total sub-queries" not in tex_no_break
+        and f"{z3_leaf_subqueries_count}/{z3_leaf_subqueries_count}" not in tex_no_break
+    ):
+        errors.append(
+            f"paper/main.tex missing exact Z3 leaf sub-query count '{z3_leaf_subqueries_count} total sub-queries' "
+            f"or '{z3_leaf_subqueries_count}/{z3_leaf_subqueries_count}'"
+        )
 
     c4 = checks.get("4_pareto_jump_and_exact_markov_uptime", {})
     rj_pct = c4.get("right_jump_pct")
@@ -681,6 +785,10 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         "module_loc": loc_by_mod,
         "diagnostics_checks": len(checks),
         "z3_audits": len(z3_audits),
+        "z3_wheel_hashes_count": z3_wheel_hashes_count,
+        "z3_leaf_subqueries_count": z3_leaf_subqueries_count,
+        "lean_imports_checked": import_summary["lean_imports_checked"],
+        "lake_manifest_packages": import_summary["lake_manifest_packages"],
         "bib_entries": len(bib_keys),
         "cited_entries": len(cited_keys),
         "figures_verified": disk_figs,

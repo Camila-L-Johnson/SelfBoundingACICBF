@@ -12,7 +12,9 @@ theorems it certifies (zero degenerate constant-trajectory tautologies):
    B = 3, M = 4, m_buf = 4.2, h_max = 4.5, K_stage = 34`), instantiating
    `thm8a_two_rate_strictly_tighter_than_static`, `thm9c_constructive_exponent_and_lundberg_root`,
    full `thm10a_workspace_feasibility_separation`, `thm10b_staging_finite_termination`,
-   and `thm10b_three_mode_composite_safety`.
+   `thm10b_three_mode_composite_safety`, and a compact 2-state finite Markov stationary
+   chain instantiating `thm9a_stationary_uptime_conservation` and
+   `thm9b_stationary_exponential_lockout_bound`.
 3. `witness_delayed_credit_escrow`: Delayed Credit-Escrow compositional witness
    (`tau_d = 2, B = 5, B_eff = B - tau_d = 3, M = 6, m_buf = 4.5, h_max = 4.75,
    K_stage = 45`), instantiating `thm8a_two_rate_strictly_tighter_than_static`,
@@ -170,7 +172,9 @@ Witness 2 (Zero-Delay Compositional Witness -- Theorems 3.1--4.2, 4.4, 5.1--5.5 
 `D_0 = 19, k_tol = 3, K_stage = 34`.
 Exports `thm8a_two_rate_strictly_tighter_than_static`, `thm9c_constructive_exponent_and_lundberg_root`,
 full `thm10a_workspace_feasibility_separation`, universally quantified
-`thm10b_staging_finite_termination`, and universally quantified `thm10b_three_mode_composite_safety`.
+`thm10b_staging_finite_termination`, universally quantified `thm10b_three_mode_composite_safety`,
+and a 2-state finite Markov stationary witness (`B = r = 1/2, p = 1/4, theta = 2 * log 2`)
+instantiating `thm9a_stationary_uptime_conservation` and `thm9b_stationary_exponential_lockout_bound`.
 -/
 theorem witness_zero_delay_compositional :
     let g_act : ℝ := 1 / 5
@@ -215,7 +219,32 @@ theorem witness_zero_delay_compositional :
       (∀ t, mode t ≠ CompositeMode.aci → mode (t + 1) = CompositeMode.aci →
         h (t + 1) ≥ B_max * phiTwoRateClosed g_act g_bak a_tgt beta 4 ∧
         -g_aci * (1 - a_tgt) < a (t + 1) ∧ a (t + 1) ≤ a_max) →
-      ∀ t : ℕ, 0 ≤ h t) := by
+      ∀ t : ℕ, 0 ≤ h t) ∧
+    (let S : Finset (Fin 2) := Finset.univ
+      let w : Fin 2 → ℝ := fun i => if i = (0 : Fin 2) then (4 / 5 : ℝ) else 1 / 5
+      let st : Fin 2 → ℝ := fun i => if i = (0 : Fin 2) then (1 / 2 : ℝ) else 0
+      let theta_s : ℝ := 2 * Real.log 2
+      let U_act := S.sum (fun i => if 0 < st i then w i else 0)
+      let L_cap := S.sum (fun i => w i *
+        (if 0 < st i then
+          (1 - (1 / 4 : ℝ)) * capLoss (1 / 2) (1 / 2) (st i) 0 +
+            (1 / 4 : ℝ) * capLoss (1 / 2) (1 / 2) (st i) 1
+        else
+          capLoss (1 / 2) (1 / 2) (st i) 0))
+      let C_act := (1 / 4 : ℝ) * (Real.exp (theta_s * (1 - 1 / 2)) - 1)
+      let C_lock := Real.exp (theta_s * (1 / 2)) * (1 - Real.exp (-theta_s * (1 / 2)))
+      let pi_lock := S.sum (fun i => if st i ≤ 0 then w i else 0)
+      S.sum w = 1 ∧
+      bernMGF (1 / 4) (1 / 2) theta_s ≤ 1 ∧
+      U_act = 4 / 5 ∧
+      L_cap = 3 / 10 ∧
+      (1 / 4 : ℝ) * U_act + L_cap = (1 / 2 : ℝ) * S.sum w ∧
+      U_act ≤ (1 / 2 : ℝ) / (1 / 4 : ℝ) ∧
+      pi_lock = 1 / 5 ∧
+      C_act / (C_lock + C_act) = 1 / 5 ∧
+      (1 - (1 / 4 : ℝ)) / (Real.exp (theta_s * (1 / 2)) + (1 - (1 / 4 : ℝ))) = 3 / 11 ∧
+      pi_lock ≤ C_act / (C_lock + C_act) ∧
+      pi_lock ≤ (1 - (1 / 4 : ℝ)) / (Real.exp (theta_s * (1 / 2)) + (1 - (1 / 4 : ℝ)))) := by
   dsimp only
   have h_phi_ub : phiTwoRateClosed (1 / 5) (1 / 20) (1 / 20) ((1 / 50) / (1 / 150) + 1 - 1 / 20) 4 ≤ 346 / 100 :=
     phiTwoRateClosed_witness_bound _ _ 4 (by norm_num) (by norm_num)
@@ -264,9 +293,111 @@ theorem witness_zero_delay_compositional :
       (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
       (by norm_num) (by norm_num) (by norm_num) (le_of_lt h_phi_lt_m)
       mode a h err hh0 hbin hsimp hstag hlock hstep hact hnon he0 he
+  have h_stat_chain :
+      let S : Finset (Fin 2) := Finset.univ
+      let w : Fin 2 → ℝ := fun i => if i = (0 : Fin 2) then (4 / 5 : ℝ) else 1 / 5
+      let st : Fin 2 → ℝ := fun i => if i = (0 : Fin 2) then (1 / 2 : ℝ) else 0
+      let theta_s : ℝ := 2 * Real.log 2
+      let U_act := S.sum (fun i => if 0 < st i then w i else 0)
+      let L_cap := S.sum (fun i => w i *
+        (if 0 < st i then
+          (1 - (1 / 4 : ℝ)) * capLoss (1 / 2) (1 / 2) (st i) 0 +
+            (1 / 4 : ℝ) * capLoss (1 / 2) (1 / 2) (st i) 1
+        else
+          capLoss (1 / 2) (1 / 2) (st i) 0))
+      let C_act := (1 / 4 : ℝ) * (Real.exp (theta_s * (1 - 1 / 2)) - 1)
+      let C_lock := Real.exp (theta_s * (1 / 2)) * (1 - Real.exp (-theta_s * (1 / 2)))
+      let pi_lock := S.sum (fun i => if st i ≤ 0 then w i else 0)
+      S.sum w = 1 ∧
+      bernMGF (1 / 4) (1 / 2) theta_s ≤ 1 ∧
+      U_act = 4 / 5 ∧
+      L_cap = 3 / 10 ∧
+      (1 / 4 : ℝ) * U_act + L_cap = (1 / 2 : ℝ) * S.sum w ∧
+      U_act ≤ (1 / 2 : ℝ) / (1 / 4 : ℝ) ∧
+      pi_lock = 1 / 5 ∧
+      C_act / (C_lock + C_act) = 1 / 5 ∧
+      (1 - (1 / 4 : ℝ)) / (Real.exp (theta_s * (1 / 2)) + (1 - (1 / 4 : ℝ))) = 3 / 11 ∧
+      pi_lock ≤ C_act / (C_lock + C_act) ∧
+      pi_lock ≤ (1 - (1 / 4 : ℝ)) / (Real.exp (theta_s * (1 / 2)) + (1 - (1 / 4 : ℝ))) := by
+    dsimp only
+    let S : Finset (Fin 2) := Finset.univ
+    let w : Fin 2 → ℝ := fun i => if i = (0 : Fin 2) then (4 / 5 : ℝ) else 1 / 5
+    let st : Fin 2 → ℝ := fun i => if i = (0 : Fin 2) then (1 / 2 : ℝ) else 0
+    let theta_s : ℝ := 2 * Real.log 2
+    have hw_nn : ∀ i ∈ S, 0 ≤ w i := by
+      intro i _; fin_cases i <;> norm_num [w]
+    have hw_sum : S.sum w = 1 := by
+      simp [S, Fin.sum_univ_two, w]; norm_num
+    have hst_le : ∀ i ∈ S, st i ≤ 1 / 2 := by
+      intro i _; fin_cases i <;> norm_num [st]
+    have hstep00 : tokenBucketStep (1 / 2) (1 / 2) (1 / 2) 0 = 1 / 2 := by
+      unfold tokenBucketStep; norm_num
+    have hstep01 : tokenBucketStep (1 / 2) (1 / 2) (1 / 2) 1 = 0 := by
+      unfold tokenBucketStep; norm_num
+    have hstep10 : tokenBucketStep (1 / 2) (1 / 2) 0 0 = 1 / 2 := by
+      unfold tokenBucketStep; norm_num
+    have hstat_fn : ∀ f : ℝ → ℝ,
+        S.sum (fun i => w i *
+          (if 0 < st i then
+            (1 - (1 / 4 : ℝ)) * f (tokenBucketStep (1 / 2) (1 / 2) (st i) 0) +
+              (1 / 4 : ℝ) * f (tokenBucketStep (1 / 2) (1 / 2) (st i) 1)
+          else
+            f (tokenBucketStep (1 / 2) (1 / 2) (st i) 0))) =
+        S.sum (fun i => w i * f (st i)) := by
+      intro f
+      simp only [S, Fin.sum_univ_two, w, st]
+      norm_num
+      rw [hstep00, hstep01, hstep10]
+      ring
+    have hlog2_pos : (0 : ℝ) < Real.log 2 := Real.log_pos (by norm_num)
+    have htheta_s_pos : (0 : ℝ) < theta_s := by dsimp only [theta_s]; linarith
+    have hexp_pos : Real.exp (theta_s * (1 / 2)) = 2 := by
+      dsimp only [theta_s]
+      have harg : 2 * Real.log 2 * (1 / 2 : ℝ) = Real.log 2 := by ring
+      rw [harg, Real.exp_log (by norm_num)]
+    have hexp_1mr : Real.exp (theta_s * (1 - 1 / 2)) = 2 := by
+      have h1 : theta_s * (1 - 1 / 2 : ℝ) = theta_s * (1 / 2) := by ring
+      rw [h1, hexp_pos]
+    have hexp_neg : Real.exp (-theta_s * (1 / 2)) = 1 / 2 := by
+      dsimp only [theta_s]
+      have harg : -(2 * Real.log 2) * (1 / 2 : ℝ) = -Real.log 2 := by ring
+      rw [harg, Real.exp_neg, Real.exp_log (by norm_num)]
+      norm_num
+    have hM_le1 : bernMGF (1 / 4) (1 / 2) theta_s ≤ 1 := by
+      unfold bernMGF
+      rw [hexp_neg, hexp_1mr]
+      norm_num
+    have h9a := thm9a_stationary_uptime_conservation S (1 / 2) (1 / 2) (1 / 4)
+      (by norm_num) (by norm_num) w st hw_nn (hstat_fn id)
+    have h9b := thm9b_stationary_exponential_lockout_bound S (1 / 2) (1 / 2) (1 / 4) theta_s
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) htheta_s_pos hM_le1
+      w st hw_nn hw_sum hst_le (hstat_fn (lyapV (1 / 2) theta_s))
+    have hU_eq : S.sum (fun i => if 0 < st i then w i else 0) = 4 / 5 := by
+      simp [S, Fin.sum_univ_two, w, st]
+    have hL_eq : S.sum (fun i => w i *
+        (if 0 < st i then
+          (1 - (1 / 4 : ℝ)) * capLoss (1 / 2) (1 / 2) (st i) 0 +
+            (1 / 4 : ℝ) * capLoss (1 / 2) (1 / 2) (st i) 1
+        else
+          capLoss (1 / 2) (1 / 2) (st i) 0)) = 3 / 10 := by
+      simp only [S, Fin.sum_univ_two, w, st]
+      unfold capLoss
+      norm_num
+    have hpi_eq : S.sum (fun i => if st i ≤ 0 then w i else 0) = 1 / 5 := by
+      simp [S, Fin.sum_univ_two, w, st]
+    have hC_ratio :
+        ((1 / 4 : ℝ) * (Real.exp (theta_s * (1 - 1 / 2)) - 1)) /
+          (Real.exp (theta_s * (1 / 2)) * (1 - Real.exp (-theta_s * (1 / 2))) +
+            (1 / 4 : ℝ) * (Real.exp (theta_s * (1 - 1 / 2)) - 1)) = 1 / 5 := by
+      rw [hexp_pos, hexp_1mr, hexp_neg]; norm_num
+    have hclosed_ratio :
+        (1 - (1 / 4 : ℝ)) / (Real.exp (theta_s * (1 / 2)) + (1 - (1 / 4 : ℝ))) = 3 / 11 := by
+      rw [hexp_pos]; norm_num
+    exact ⟨hw_sum, hM_le1, hU_eq, hL_eq, h9a.1, h9a.2 hw_sum, hpi_eq, hC_ratio, hclosed_ratio,
+      h9b.1, h9b.2⟩
   refine ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num,
     by norm_num, by norm_num, h_phi_lt_m, by norm_num, by norm_num,
-    h_stage_ineq, h_strict, h_theta, ⟨h_sep.1, h_sep.2.1⟩, h_term, h_comp⟩
+    h_stage_ineq, h_strict, h_theta, ⟨h_sep.1, h_sep.2.1⟩, h_term, h_comp, h_stat_chain⟩
 
 /--
 Witness 3 (Delayed Credit-Escrow Compositional Witness -- Theorems 3.1--4.2, 4.4, 5.4, 5.5(2), 6.2):
@@ -709,8 +840,11 @@ theorem witness_coupled_delay_lag_and_staging :
         let res := execStepDispatch cfgWitness5 s h_val sf
         (((execEObs cfgWitness5 s : ℚ) : ℝ) =
           (s.a_conf : ℝ) - (cfgWitness5.g_aci : ℝ) * (s.in_flight : ℝ)) ∧
-        (ack ≤ res.1.in_flight →
+        (br ≤ ack ∧ ack ≤ res.1.in_flight ∧ -cfgWitness5.d_a ≤ eta ∧ eta ≤ cfgWitness5.d_a →
           (execSettleTick cfgWitness5 res.1 ack br eta).in_flight + ack = s.in_flight + res.2.2) ∧
+        ((ack < br ∨ res.1.in_flight < ack ∨ eta < -cfgWitness5.d_a ∨ cfgWitness5.d_a < eta) →
+          (execSettleTick cfgWitness5 res.1 ack br eta).mode = CompositeMode.staging ∧
+          (execSettleTick cfgWitness5 res.1 ack br eta).lag_fault = true) ∧
         (s.mode ≠ CompositeMode.aci → res.2.1 = CompositeMode.aci →
           s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ))) ∧
       (∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
@@ -961,13 +1095,17 @@ theorem witness_coupled_delay_lag_and_staging :
       let res := execStepDispatch cfgWitness5 s h_val sf
       (((execEObs cfgWitness5 s : ℚ) : ℝ) =
         (s.a_conf : ℝ) - (cfgWitness5.g_aci : ℝ) * (s.in_flight : ℝ)) ∧
-      (ack ≤ res.1.in_flight →
+      (br ≤ ack ∧ ack ≤ res.1.in_flight ∧ -cfgWitness5.d_a ≤ eta ∧ eta ≤ cfgWitness5.d_a →
         (execSettleTick cfgWitness5 res.1 ack br eta).in_flight + ack = s.in_flight + res.2.2) ∧
+      ((ack < br ∨ res.1.in_flight < ack ∨ eta < -cfgWitness5.d_a ∨ cfgWitness5.d_a < eta) →
+        (execSettleTick cfgWitness5 res.1 ack br eta).mode = CompositeMode.staging ∧
+        (execSettleTick cfgWitness5 res.1 ack br eta).lag_fault = true) ∧
       (s.mode ≠ CompositeMode.aci → res.2.1 = CompositeMode.aci →
         s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ)) := by
     intro s h_val sf ack br eta
     have hr := thm12b_exec_shield_refines_real_model cfgWitness5 s h_val sf ack br eta
-    exact ⟨hr.1, hr.2.2.1, fun hne hmo => ⟨(hr.2.2.2.2.2.2.1 hne hmo).1, (hr.2.2.2.2.2.2.1 hne hmo).2.1⟩⟩
+    exact ⟨hr.1, hr.2.2.1, fun hinv => ⟨(hr.2.2.2.2.2.2.2.2 hinv).1, (hr.2.2.2.2.2.2.2.2 hinv).2.1⟩,
+      fun hne hmo => ⟨(hr.2.2.2.2.2.2.1 hne hmo).1, (hr.2.2.2.2.2.2.1 hne hmo).2.1⟩⟩
   have h8d_prop : ∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
       (∀ t, err t ≤ 1) →
       (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤

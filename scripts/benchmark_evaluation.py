@@ -537,6 +537,246 @@ def benchmark_multiseed_simulations(n_seeds: int = 20) -> Dict[str, Any]:
     }
 
 
+def _count_z3_leaf_queries(obj: Any) -> int:
+    """Recursively count leaf Z3 query results ('sat'/'unsat'/'unknown:...') in nested audit dicts."""
+    if isinstance(obj, dict):
+        total = 0
+        for k, v in obj.items():
+            if k == "passed":
+                continue
+            total += _count_z3_leaf_queries(v)
+        return total
+    if isinstance(obj, (list, tuple)):
+        return sum(_count_z3_leaf_queries(item) for item in obj)
+    if isinstance(obj, str) and (obj in ("sat", "unsat") or obj.startswith("unknown")):
+        return 1
+    return 0
+
+
+def _frac_to_cli(val: Fraction) -> str:
+    return f"{val.numerator}/{val.denominator}" if val.denominator != 1 else str(val.numerator)
+
+
+def benchmark_cert_scaling(oracle_bin: Optional[Path] = None) -> Dict[str, Any]:
+    """Benchmark exact-Fraction compute_safe_envelope and shield_oracle cert across 4 complexity tiers."""
+    tiers: List[Tuple[int, int, Fraction]] = [
+        (2, 250, Fraction(3, 2)),
+        (6, 10000, Fraction(5, 1)),
+        (12, 1000000, Fraction(21, 2)),
+        (24, 100000000, Fraction(43, 2)),
+    ]
+    g_act_f = Fraction(1, 5)
+    g_bak_f = Fraction(1, 20)
+    a_tgt_f = Fraction(1, 20)
+    b_max_f = Fraction(1, 1)
+    h_floor_f = Fraction(1, 4)
+    d_h_f = Fraction(1, 40)
+    tau_d = 1
+    tau_act = 1
+    h_handoff_f = Fraction(19, 2)
+    q_lb_f = Fraction(75, 76)
+
+    has_oracle = oracle_bin is not None and oracle_bin.is_file()
+    py_runs = 100
+    oracle_runs = 15
+    rows: List[Dict[str, Any]] = []
+
+    for m_target, den, b_ratio in tiers:
+        g_aci_f = Fraction(1, den)
+        a_max_f = b_ratio * g_aci_f
+        d_a_f = Fraction(1, 40 * den)
+        m_buf_f = Fraction(12 * den + 1, den)
+
+        py_ms: List[float] = []
+        py_ok = True
+        for _ in range(py_runs):
+            t0 = time.perf_counter_ns()
+            ev = compute_safe_envelope(
+                g_act=g_act_f,
+                g_bak=g_bak_f,
+                a_tgt=a_tgt_f,
+                a_max=a_max_f,
+                g_aci=g_aci_f,
+                B_max=b_max_f,
+                m_buf=m_buf_f,
+                h_floor=h_floor_f,
+                d_a=d_a_f,
+                d_h=d_h_f,
+                tau_d=tau_d,
+                tau_act=tau_act,
+            )
+            dt_ms = (time.perf_counter_ns() - t0) / 1e6
+            if ev.M_knee != m_target or ev.K_stage is None:
+                py_ok = False
+            py_ms.append(dt_ms)
+        _require(py_ok, f"compute_safe_envelope scaling validation failed at M={m_target}, den={den}")
+        py_ms.sort()
+
+        tier_row: Dict[str, Any] = {
+            "M": m_target,
+            "den": den,
+            "den_bits": den.bit_length(),
+            "python_runs": py_runs,
+            "python_ok": True,
+            "python_ms": {
+                "median": round(_percentile(py_ms, 50.0), 4),
+                "p95": round(_percentile(py_ms, 95.0), 4),
+            },
+        }
+
+        if has_oracle and oracle_bin is not None:
+            cli_args = [
+                str(oracle_bin),
+                "cert",
+                _frac_to_cli(a_max_f),
+                _frac_to_cli(g_aci_f),
+                str(a_tgt_f.numerator),
+                str(a_tgt_f.denominator),
+                _frac_to_cli(g_act_f),
+                _frac_to_cli(g_bak_f),
+                _frac_to_cli(b_max_f),
+                _frac_to_cli(m_buf_f),
+                _frac_to_cli(h_floor_f),
+                _frac_to_cli(d_a_f),
+                _frac_to_cli(d_h_f),
+                str(tau_d),
+                str(tau_act),
+                str(m_target),
+                _frac_to_cli(h_handoff_f),
+                _frac_to_cli(q_lb_f),
+            ]
+            orc_ms: List[float] = []
+            for _ in range(oracle_runs):
+                t0 = time.perf_counter_ns()
+                proc = subprocess.run(cli_args, capture_output=True, text=True, timeout=30)
+                dt_ms = (time.perf_counter_ns() - t0) / 1e6
+                _require(proc.returncode == 0, f"shield_oracle cert failed at M={m_target}: {proc.stderr}")
+                parsed = json.loads(proc.stdout, parse_constant=_reject_nonfinite)
+                _require(parsed.get("cert_ok") is True, f"shield_oracle cert_ok false at M={m_target}: {parsed}")
+                orc_ms.append(dt_ms)
+            orc_ms.sort()
+            tier_row["oracle_runs"] = oracle_runs
+            tier_row["oracle_ok"] = True
+            tier_row["oracle_cert_ms"] = {
+                "median": round(_percentile(orc_ms, 50.0), 3),
+                "p95": round(_percentile(orc_ms, 95.0), 3),
+            }
+        else:
+            tier_row["oracle_cert_ms"] = {"skipped": True}
+        rows.append(tier_row)
+
+    return {
+        "ok": all(r["python_ok"] and r.get("oracle_ok", True) for r in rows),
+        "tiers": rows,
+    }
+
+
+def benchmark_fl_montecarlo(n_seeds: int = 20, horizon: int = 20000) -> Dict[str, Any]:
+    """20-seed Foster-Lyapunov Monte Carlo validation for zero-delay thm9b and delayed thm11e."""
+    r = 0.05
+    p = 0.02
+    r_f = Fraction(1, 20)
+    b_val = 5
+    b_f = Fraction(b_val, 1)
+    tau_d = 2
+    b_eff = b_val - tau_d
+
+    theta_min = math.log((r * (1.0 - p)) / (p * (1.0 - r)))
+    theta_star = rd.lundberg_root(p, r)
+    c_act = p * (math.exp(theta_min * (1.0 - r)) - 1.0)
+    one_minus_exp = 1.0 - math.exp(-theta_min * r)
+
+    # (a) Zero-delay analytical Theorem 5.2 / thm9b bounds
+    c_lock_0 = math.exp(theta_min * b_val) * one_minus_exp
+    bound_0_sharp = c_act / (c_lock_0 + c_act)
+    bound_0_exp = (1.0 - p) / (math.exp(theta_min * b_val) + (1.0 - p))
+    bound_0_star = (1.0 - p) / (math.exp(theta_star * b_val) + (1.0 - p))
+
+    # (b) Delayed Credit-Escrow analytical Theorem 6.4 / thm11e bounds
+    c_lock_del = math.exp(theta_min * (b_eff - tau_d * r)) * one_minus_exp
+    bound_del_sharp = c_act / (c_lock_del + c_act)
+    exp_del_factor = (1.0 - p) * math.exp(theta_min * tau_d * r)
+    bound_del_exp = exp_del_factor / (math.exp(theta_min * b_eff) + exp_del_factor)
+    exp_star_factor = (1.0 - p) * math.exp(theta_star * tau_d * r)
+    bound_del_star = exp_star_factor / (math.exp(theta_star * b_eff) + exp_star_factor)
+
+    zero_pcts: List[float] = []
+    del_pcts: List[float] = []
+    zero_all_ok = True
+    del_all_ok = True
+
+    for i in range(n_seeds):
+        seed = 7000 + i
+        rng0 = random.Random(seed)
+        b_cur = b_f
+        locked0 = 0
+        for _ in range(horizon):
+            act = 1 if b_cur > 0 else 0
+            if act == 0:
+                locked0 += 1
+            err = (1 if rng0.random() < p else 0) if act == 1 else 0
+            b_cur = min(b_f, b_cur + r_f - err)
+        rate0 = locked0 / horizon
+        if rate0 > bound_0_sharp:
+            zero_all_ok = False
+        zero_pcts.append(100.0 * rate0)
+
+        rngd = random.Random(seed)
+        b_conf = b_f
+        fifo = [(0, 0)] * tau_d
+        p_in = 0
+        locked_d = 0
+        for t in range(horizon):
+            idx = t % tau_d
+            old_a, old_e = fifo[idx]
+            act = 1 if (b_conf - p_in) > 0 else 0
+            et = (1 if rngd.random() < p else 0) if act == 1 else 0
+            fifo[idx] = (act, et)
+            p_in += act - old_a
+            if act == 0:
+                locked_d += 1
+            b_conf = min(b_f, b_conf + r_f - old_e)
+        rate_d = locked_d / horizon
+        if rate_d > bound_del_sharp:
+            del_all_ok = False
+        del_pcts.append(100.0 * rate_d)
+
+    return {
+        "n_seeds": n_seeds,
+        "horizon": horizon,
+        "all_seeds_within_bound": bool(zero_all_ok and del_all_ok),
+        "zero_delay_B5": {
+            "n_seeds": n_seeds,
+            "horizon": horizon,
+            "tau_d": 0,
+            "B": b_val,
+            "r": r,
+            "p": p,
+            "empirical_lockout_pct": _summary_iqr(zero_pcts, 4),
+            "max_seed_lockout_pct": round(max(zero_pcts), 4),
+            "analytical_fl_upper_pct": round(100.0 * bound_0_sharp, 4),
+            "analytical_exp_upper_pct": round(100.0 * bound_0_exp, 4),
+            "analytical_theta_star_upper_pct": round(100.0 * bound_0_star, 4),
+            "all_seeds_within_bound": zero_all_ok,
+        },
+        "delayed_credit_escrow_tau2_B5_Beff3": {
+            "n_seeds": n_seeds,
+            "horizon": horizon,
+            "tau_d": tau_d,
+            "B": b_val,
+            "B_eff": b_eff,
+            "r": r,
+            "p": p,
+            "empirical_lockout_pct": _summary_iqr(del_pcts, 4),
+            "max_seed_lockout_pct": round(max(del_pcts), 4),
+            "analytical_fl_upper_pct": round(100.0 * bound_del_sharp, 4),
+            "analytical_exp_upper_pct": round(100.0 * bound_del_exp, 4),
+            "analytical_theta_star_upper_pct": round(100.0 * bound_del_star, 4),
+            "all_seeds_within_bound": del_all_ok,
+        },
+    }
+
+
 def benchmark_z3_audits() -> Dict[str, Any]:
     """Times all 14 dual-query Z3 audits individually with full logic/scope metadata."""
     import z3  # type: ignore[import-not-found]
@@ -551,11 +791,7 @@ def benchmark_z3_audits() -> Dict[str, Any]:
         dt_ms = (time.perf_counter_ns() - t0) / 1e6
         _require(bool(res.get("passed")), f"Z3 audit failed: {audit_key}")
         total_ms += dt_ms
-        n_queries = sum(
-            (len(v) if isinstance(v, dict) else 1)
-            for k, v in res.items()
-            if k != "passed"
-        )
+        n_queries = _count_z3_leaf_queries(res)
         rows.append(
             {
                 "audit": audit_key,
@@ -573,6 +809,7 @@ def benchmark_z3_audits() -> Dict[str, Any]:
         "encoding_provenance": "manual_python_z3_api_outside_lean_tcb",
         "all_passed": True,
         "audits_count": len(rows),
+        "total_sub_queries": sum(r["sub_queries"] for r in rows),
         "total_elapsed_ms": round(total_ms, 2),
         "audits": rows,
     }
@@ -609,8 +846,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         report["shield_oracle"] = {"skipped": True, "reason": "oracle binary not provided or not built"}
 
+    report["cert_scaling"] = benchmark_cert_scaling(oracle_bin=oracle_path)
+
     if not args.skip_multiseed:
-        report["multiseed_simulations"] = benchmark_multiseed_simulations(n_seeds=max(2, args.seeds))
+        n_seeds = max(2, args.seeds)
+        report["multiseed_simulations"] = benchmark_multiseed_simulations(n_seeds=n_seeds)
+        report["fl_montecarlo"] = benchmark_fl_montecarlo(n_seeds=n_seeds, horizon=20000)
 
     if args.with_z3:
         report["z3_timings"] = benchmark_z3_audits()

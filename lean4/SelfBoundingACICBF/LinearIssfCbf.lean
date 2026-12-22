@@ -411,32 +411,71 @@ theorem issf_cbf_safety_of_suffixCap
   intro T
   have hgron := issf_cbf_unrolled_gronwall gamma m_buf B_max (le_of_lt hgamma_lt)
     h (fun t => (err t : ℝ)) h_cbf T
-  let eRev : ℕ → ℝ := fun j => if j < T then (err (T - 1 - j) : ℝ) else 0
-  have hsum_eq :
+  have herr_bin : ∀ t, err t ≤ 1 := by
+    intro t
+    have h1 := h_suf t 1
+    simp only [Finset.range_one, Finset.sum_singleton, Nat.add_zero] at h1
+    have hcap1 : suffixCap a_tgt beta 1 ≤ 1 := by
+      unfold suffixCap; exact min_le_left _ _
+    omega
+  let eRevNat : ℕ → ℕ := fun j => if j < T then err (T - 1 - j) else 0
+  have heRev_bin : ∀ j, eRevNat j ≤ 1 := by
+    intro j; dsimp only [eRevNat]; split_ifs; exact herr_bin _; omega
+  let capNat : ℕ → ℕ := fun k => (suffixCap a_tgt beta k).toNat
+  have hps_le_real : ∀ k ≤ T, (partialSumNat eRevNat k : ℝ) ≤ (suffixCap a_tgt beta k : ℝ) := by
+    intro k hk
+    exact reversed_prefix_sum_le_suffixCap a_tgt beta err h_suf T k hk
+  have hcap_nonneg : ∀ k ≤ T, (0 : ℤ) ≤ suffixCap a_tgt beta k := by
+    intro k hk
+    have hr := hps_le_real k hk
+    have hnn : (0 : ℝ) ≤ (suffixCap a_tgt beta k : ℝ) := le_trans (Nat.cast_nonneg _) hr
+    exact_mod_cast hnn
+  have hcap_cast : ∀ k ≤ T, (capNat k : ℝ) = (suffixCap a_tgt beta k : ℝ) := by
+    intro k hk
+    have hto : ((capNat k : ℕ) : ℤ) = suffixCap a_tgt beta k := Int.toNat_of_nonneg (hcap_nonneg k hk)
+    exact_mod_cast hto
+  have hps_le_nat : ∀ k ≤ T, partialSumNat eRevNat k ≤ capNat k := by
+    intro k hk
+    have hr : (partialSumNat eRevNat k : ℝ) ≤ (capNat k : ℝ) := by
+      rw [hcap_cast k hk]; exact hps_le_real k hk
+    exact_mod_cast hr
+  have h1g_nn : 0 ≤ 1 - gamma := by linarith
+  have h_conc := (abel_summation_concave
+    (fun s => (s : ℝ))
+    (fun k => (1 - gamma) ^ k)
+    eRevNat capNat T
+    (by simp)
+    (fun s => by push_cast; linarith)
+    (fun s => by push_cast; linarith)
+    (fun k => by dsimp only; exact pow_nonneg h1g_nn k)
+    (fun k => by dsimp only; rw [pow_succ]; nlinarith [pow_nonneg h1g_nn k, hgamma_pos])
+    heRev_bin hps_le_nat).2.1
+  have h_lhs_eq :
       (Finset.range T).sum (fun j => (1 - gamma) ^ j * (err (T - 1 - j) : ℝ)) =
-        (Finset.range T).sum (fun j => (1 - gamma) ^ j * eRev j) := by
+        (Finset.range T).sum (fun j =>
+          (1 - gamma) ^ j * (((partialSumNat eRevNat j + 1 : ℕ) : ℝ) - (partialSumNat eRevNat j : ℝ)) *
+            (eRevNat j : ℝ)) := by
     refine Finset.sum_congr rfl (fun j hj => ?_)
     have hlt : j < T := Finset.mem_range.mp hj
-    simp [eRev, hlt]
-  have hps_le : ∀ k ≤ T, partialSum eRev k ≤ (suffixCap a_tgt beta k : ℝ) := by
-    intro k hk
-    have hr := reversed_prefix_sum_le_suffixCap a_tgt beta err h_suf T k hk
-    have hcast : partialSum eRev k =
-        (((Finset.range k).sum (fun j => if j < T then err (T - 1 - j) else 0) : ℕ) : ℝ) := by
-      unfold partialSum; push_cast; rfl
-    rw [hcast]; exact hr
-  have h1g_nn : 0 ≤ 1 - gamma := by linarith
-  have h_abel_le :
-      (Finset.range T).sum (fun j => (1 - gamma) ^ j * eRev j) ≤
-        phiFinite gamma a_tgt beta T := by
-    rw [abel_summation_geom gamma eRev T]
+    have hdiff1 : ((partialSumNat eRevNat j + 1 : ℕ) : ℝ) - (partialSumNat eRevNat j : ℝ) = 1 := by
+      push_cast; ring
+    simp only [eRevNat, hlt, ↓reduceIte, hdiff1, mul_one]
+  have h_rhs_eq :
+      (1 - gamma) ^ T * (capNat T : ℝ) +
+        (Finset.range T).sum (fun k => ((1 - gamma) ^ k - (1 - gamma) ^ (k + 1)) * (capNat (k + 1) : ℝ)) =
+      phiFinite gamma a_tgt beta T := by
     unfold phiFinite
-    refine add_le_add ?_ ?_
-    · exact mul_le_mul_of_nonneg_left (hps_le T (le_refl T)) (pow_nonneg h1g_nn T)
-    · refine mul_le_mul_of_nonneg_left ?_ (le_of_lt hgamma_pos)
-      refine Finset.sum_le_sum (fun k hk => ?_)
-      have hk1 : k + 1 ≤ T := Finset.mem_range.mp hk
-      exact mul_le_mul_of_nonneg_left (hps_le (k + 1) hk1) (pow_nonneg h1g_nn k)
+    rw [hcap_cast T (le_refl T), Finset.mul_sum]
+    congr 1
+    refine Finset.sum_congr rfl (fun k hk => ?_)
+    have hk1 : k + 1 ≤ T := Finset.mem_range.mp hk
+    rw [hcap_cast (k + 1) hk1, pow_succ]
+    ring
+  have h_abel_le :
+      (Finset.range T).sum (fun j => (1 - gamma) ^ j * (err (T - 1 - j) : ℝ)) ≤
+        phiFinite gamma a_tgt beta T := by
+    rw [h_lhs_eq, ← h_rhs_eq]
+    exact h_conc
   have h_phi_le_pw :
       phiFinite gamma a_tgt beta T ≤
         (1 - gamma) ^ T * pwMajorant a_tgt beta M T +
@@ -454,7 +493,7 @@ theorem issf_cbf_safety_of_suffixCap
   have h_sum_le_inf :
       (Finset.range T).sum (fun j => (1 - gamma) ^ j * (err (T - 1 - j) : ℝ)) ≤
         phiInfClosed gamma a_tgt beta M := by
-    rw [hsum_eq]; linarith
+    linarith
   have h_b_bound :
       B_max * (Finset.range T).sum (fun j => (1 - gamma) ^ j * (err (T - 1 - j) : ℝ)) ≤
         B_max * phiInfClosed gamma a_tgt beta M :=

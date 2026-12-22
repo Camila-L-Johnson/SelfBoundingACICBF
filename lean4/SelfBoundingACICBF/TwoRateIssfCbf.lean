@@ -444,30 +444,82 @@ theorem thm8a_two_rate_infinite_horizon_safety
   let eRev : ℕ → ℕ := fun j => if j < T then err (T - 1 - j) else 0
   have heRev_bin : ∀ j, eRev j ≤ 1 := by
     intro j; dsimp only [eRev]; split_ifs; exact h_bin _; omega
-  have habel := nonlinear_abel_two_rate g_bak r hr_lt1 eRev heRev_bin T
+  let capNat : ℕ → ℕ := fun k => (suffixCap a_tgt beta k).toNat
   have hps_le : ∀ k ≤ T, (partialSumNat eRev k : ℝ) ≤ (suffixCap a_tgt beta k : ℝ) := by
     intro k hk
     exact reversed_prefix_sum_le_suffixCap a_tgt beta err h_suf T k hk
-  have h_sum_le_fin :
-      (1 - g_bak) ^ T * twoRateF r (partialSumNat eRev T : ℝ) +
-        g_bak * (Finset.range T).sum (fun k => (1 - g_bak) ^ k * twoRateF r (partialSumNat eRev (k + 1) : ℝ)) ≤
+  have hcap_nonneg : ∀ k ≤ T, (0 : ℤ) ≤ suffixCap a_tgt beta k := by
+    intro k hk
+    have hr := hps_le k hk
+    have hnn : (0 : ℝ) ≤ (suffixCap a_tgt beta k : ℝ) := le_trans (Nat.cast_nonneg _) hr
+    exact_mod_cast hnn
+  have hcap_cast : ∀ k ≤ T, (capNat k : ℝ) = (suffixCap a_tgt beta k : ℝ) := by
+    intro k hk
+    have hto : ((capNat k : ℕ) : ℤ) = suffixCap a_tgt beta k := Int.toNat_of_nonneg (hcap_nonneg k hk)
+    exact_mod_cast hto
+  have hps_le_nat : ∀ k ≤ T, partialSumNat eRev k ≤ capNat k := by
+    intro k hk
+    have hr : (partialSumNat eRev k : ℝ) ≤ (capNat k : ℝ) := by
+      rw [hcap_cast k hk]; exact hps_le k hk
+    exact_mod_cast hr
+  have h_conc := (abel_summation_concave
+    (fun s => twoRateF r (s : ℝ))
+    (fun k => (1 - g_bak) ^ k)
+    eRev capNat T
+    (by simp [twoRateF_zero r])
+    (fun s => by
+      dsimp only
+      have hst := twoRateF_nat_step hr_lt1 s 1 (le_refl 1)
+      simp only [Nat.cast_one, mul_one] at hst
+      rw [hst]
+      exact pow_nonneg (le_of_lt hr_pos) s)
+    (fun s => by
+      dsimp only
+      have hst1 := twoRateF_nat_step hr_lt1 (s + 1) 1 (le_refl 1)
+      have hst0 := twoRateF_nat_step hr_lt1 s 1 (le_refl 1)
+      simp only [Nat.cast_one, mul_one] at hst1 hst0
+      have hs2 : s + 1 + 1 = s + 2 := by omega
+      rw [← hs2, hst1, hst0, pow_succ]
+      nlinarith [pow_nonneg (le_of_lt hr_pos) s, hr_lt1])
+    (fun k => by dsimp only; exact pow_nonneg (le_of_lt hq_pos) k)
+    (fun k => by dsimp only; rw [pow_succ]; nlinarith [pow_nonneg (le_of_lt hq_pos) k, hg_bak_pos])
+    heRev_bin hps_le_nat).2.1
+  have h_lhs_eq :
+      (Finset.range T).sum (fun j => (1 - g_bak) ^ j * r ^ (partialSumNat eRev j) * (eRev j : ℝ)) =
+        (Finset.range T).sum (fun j =>
+          (1 - g_bak) ^ j *
+            (twoRateF r ((partialSumNat eRev j + 1 : ℕ) : ℝ) - twoRateF r (partialSumNat eRev j : ℝ)) *
+            (eRev j : ℝ)) := by
+    refine Finset.sum_congr rfl (fun j _ => ?_)
+    have hst := twoRateF_nat_step hr_lt1 (partialSumNat eRev j) 1 (le_refl 1)
+    simp only [Nat.cast_one, mul_one] at hst
+    rw [hst]
+  have h_rhs_eq :
+      (1 - g_bak) ^ T * twoRateF r (capNat T : ℝ) +
+        (Finset.range T).sum (fun k =>
+          ((1 - g_bak) ^ k - (1 - g_bak) ^ (k + 1)) * twoRateF r (capNat (k + 1) : ℝ)) =
       phiTwoRateFinite g_act g_bak a_tgt beta T := by
     unfold phiTwoRateFinite
     dsimp only
-    refine add_le_add ?_ ?_
-    · refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg (le_of_lt hq_pos) T)
-      exact twoRateF_mono hr_pos hr_lt1 (hps_le T (le_refl T))
-    · refine mul_le_mul_of_nonneg_left ?_ (le_of_lt hg_bak_pos)
-      refine Finset.sum_le_sum (fun k hk => ?_)
-      have hk1 : k + 1 ≤ T := Finset.mem_range.mp hk
-      refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg (le_of_lt hq_pos) k)
-      exact twoRateF_mono hr_pos hr_lt1 (hps_le (k + 1) hk1)
+    rw [hcap_cast T (le_refl T), Finset.mul_sum]
+    congr 1
+    refine Finset.sum_congr rfl (fun k hk => ?_)
+    have hk1 : k + 1 ≤ T := Finset.mem_range.mp hk
+    rw [hcap_cast (k + 1) hk1, pow_succ]
+    ring
   have h_fin_le_closed := phiTwoRateFinite_le_phiTwoRateClosed g_act g_bak a_tgt beta M T
     hbeta_nn (le_of_lt ha_tgt_pos) hg_bak_pos hg_lt hg_act_lt hM_beta
   have h_abel_le_closed :
       (Finset.range T).sum (fun j => (1 - g_bak) ^ j * r ^ (partialSumNat eRev j) * (eRev j : ℝ)) ≤
         phiTwoRateClosed g_act g_bak a_tgt beta M := by
-    rw [habel]; linarith
+    rw [h_lhs_eq]
+    have h_le_fin :
+        (Finset.range T).sum (fun j =>
+          (1 - g_bak) ^ j *
+            (twoRateF r ((partialSumNat eRev j + 1 : ℕ) : ℝ) - twoRateF r (partialSumNat eRev j : ℝ)) *
+            (eRev j : ℝ)) ≤ phiTwoRateFinite g_act g_bak a_tgt beta T := by
+      rw [← h_rhs_eq]; exact h_conc
+    linarith
   have h_coeff_le1 : (1 - g_bak) ^ T * r ^ (partialSumNat eRev T) ≤ 1 := by
     have hq_le1 : (1 - g_bak) ^ T ≤ 1 := pow_le_one₀ (le_of_lt hq_pos) (by linarith)
     have hr_le1 : r ^ (partialSumNat eRev T) ≤ 1 := pow_le_one₀ (le_of_lt hr_pos) (le_of_lt hr_lt1)

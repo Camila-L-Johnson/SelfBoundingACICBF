@@ -896,7 +896,7 @@ theorem witness_coupled_delay_lag_and_staging :
       rw [beq_eq_false_iff_ne]; unfold cfgWitness5; norm_num
     rw [hda_ne0]
     simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨by unfold cfgWitness5; norm_num,
+    refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨by unfold cfgWitness5; norm_num,
       by unfold cfgWitness5; norm_num⟩,
       by unfold cfgWitness5; norm_num⟩,
       by unfold cfgWitness5; norm_num⟩,
@@ -913,9 +913,11 @@ theorem witness_coupled_delay_lag_and_staging :
       by unfold cfgWitness5; norm_num⟩,
       by unfold cfgWitness5; norm_num⟩,
       by rw [Rat.mkRat_eq_div]; unfold cfgWitness5; norm_num⟩,
+      by rw [Rat.mkRat_eq_div]; unfold cfgWitness5; norm_num⟩,
       by norm_num⟩,
       by norm_num⟩,
       by norm_num⟩,
+      by unfold cfgWitness5; norm_num⟩,
       by unfold cfgWitness5; norm_num⟩,
       by have hB1 : cfgWitness5.B_max = 1 := rfl
          have hho15 : cfgWitness5.h_handoff = 15 / 2 := rfl
@@ -954,7 +956,9 @@ theorem witness_coupled_delay_lag_and_staging :
           (1 / 20 + (1 / 10000 : ℝ) / (1 / 250)) ((1 / 50 : ℝ) / (1 / 250) + 1 - 1 / 20) 6) := by
     dsimp only at hsound
     rw [ham_eq, hga_eq, hat_eq, hgact_eq, hgbak_eq, hB_eq, hmb_eq, hda_eq, hdh_eq, hfl_eq, hho_eq, hM_eq, htd_eq] at hsound
-    exact ⟨hsound.1, hsound.2.1, hsound.2.2.2.1, hsound.2.2.2.2.1.1, hsound.2.2.2.2.2.1, hsound.2.2.2.2.2.2.2⟩
+    exact ⟨hsound.1, hsound.2.1, hsound.2.2.2.1, hsound.2.2.2.2.1.1, hsound.2.2.2.2.2.1.1,
+      ⟨hsound.2.2.2.2.2.2.2.1, hsound.2.2.2.2.2.2.2.2.2.1, hsound.2.2.2.2.2.2.2.2.2.2.1,
+       hsound.2.2.2.2.2.2.2.2.2.2.2⟩⟩
   rcases hsound_rw with ⟨⟨ham, hga, hat_p, hat_lt⟩, ⟨hgb_p, hgb_lt, hga_lt, hB_p⟩,
     ⟨hda_nn, hda_am, hda_lo, hda_hi, hdh_nn⟩, hcap_s, hM_b, ⟨hdh_lt, hho_lo, hho_hi, hbuf_cert⟩⟩
   -- (1) Coupled delay-rounding Credit-Escrow (`thm11c`)
@@ -1104,8 +1108,9 @@ theorem witness_coupled_delay_lag_and_staging :
         s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ)) := by
     intro s h_val sf ack br eta
     have hr := thm12b_exec_shield_refines_real_model cfgWitness5 s h_val sf ack br eta
-    exact ⟨hr.1, hr.2.2.1, fun hinv => ⟨(hr.2.2.2.2.2.2.2.2 hinv).1, (hr.2.2.2.2.2.2.2.2 hinv).2.1⟩,
-      fun hne hmo => ⟨(hr.2.2.2.2.2.2.1 hne hmo).1, (hr.2.2.2.2.2.2.1 hne hmo).2.1⟩⟩
+    exact ⟨hr.1, hr.2.2.1,
+      fun hinv => ⟨(hr.2.2.2.2.2.2.2.2.2.2 hinv).1, (hr.2.2.2.2.2.2.2.2.2.2 hinv).2.1⟩,
+      fun hne hmo => ⟨(hr.2.2.2.2.2.2.1 hne hmo).2.1, (hr.2.2.2.2.2.2.1 hne hmo).2.2.1⟩⟩
   have h8d_prop : ∀ (h : ℕ → ℝ) (err : ℕ → ℕ),
       (∀ t, err t ≤ 1) →
       (∀ s k : ℕ, (((Finset.range k).sum (fun j => err (s + j)) : ℕ) : ℤ) ≤

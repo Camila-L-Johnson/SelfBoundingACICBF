@@ -123,10 +123,12 @@ def checkConfigCert (c : RatConfig) (q_lb : ℚ) : Bool :=
   decide ((c.tau_d : ℚ) * c.g_aci + c.d_a < c.a_max) &&
   decide (c.tau_act ≤ c.tau_d) &&
   decide ((c.M : ℚ) * (1 - a_eff_q) ≤ c.beta) &&
+  decide (c.beta < ((c.M + 1 : ℕ) : ℚ) * (1 - a_eff_q)) &&
   decide (0 < q_lb) &&
   decide (q_lb < 1) &&
   powCert &&
   decide (c.d_h < c.g_bak * (c.m_buf - h_fl_eff)) &&
+  decide (h_fl_eff ≤ c.h_handoff) &&
   decide (h_fl_eff + c.B_max * c.phiUpperRat q_lb ≤ c.h_handoff) &&
   decide (c.h_handoff < c.m_buf - c.d_h / c.g_bak)
 
@@ -289,11 +291,14 @@ private lemma phiTwoRateClosed_le_phiUpperRat
 
 /--
 Theorem 12a (Soundness of the Computable Rational Configuration Certificate Checker):
-Whenever `checkConfigCert c q_lb = true`, EVERY real-valued hypothesis required by
-Theorems 4.4 (`thm8a`, `thm8d`), 5.6(1) (`thm10d_affine_zoh_reserve_lifting`),
-5.6(2) (`thm10d_perturbed_staging_escape_and_deadlock` Part 1), 6.3(1)
-(`thm11c_coupled_delay_rounding_escrow`), and `thm10e_perturbed_flushed_delayed_composite_safety`
-holds over `ℝ` — including the exact transcendental inequalities
+Whenever `checkConfigCert c q_lb = true`, every real-valued scalar parameter inequality
+required by Theorems 4.4 (`thm8a`, `thm8a_two_rate_strictly_tighter_than_static`, `thm8d`),
+5.6(1) (`thm10d_affine_zoh_reserve_lifting`), 5.6(2)
+(`thm10d_perturbed_staging_escape_and_deadlock` Part 1), 6.3(1)
+(`thm11c_coupled_delay_rounding_escrow` scalar guards; `D_pert` is parameterized separately),
+and `thm10e_perturbed_flushed_delayed_composite_safety` holds over `ℝ` — including the
+tight-knee window `M * (1 - a_eff) ≤ beta < (M + 1) * (1 - a_eff)`, the reserve-floor
+ordering `h_fl_eff ≤ h_ho`, and the exact transcendental inequalities
 `(q_lb : ℝ) ≤ twoRateRatio(g_act, g_bak) ^ a_eff` and
 `phiTwoRateClosed(g_act, g_bak, a_eff, beta, M) ≤ (c.phiUpperRat q_lb : ℝ)`.
 -/
@@ -317,17 +322,18 @@ theorem thm12a_checkConfigCert_sound (c : RatConfig) (q_lb : ℚ)
     (0 ≤ (c.h_floor : ℝ) ∧ (c.h_floor : ℝ) ≤ h_fl_eff) ∧
     (0 ≤ d_a ∧ d_a < a_max ∧ d_a < g_aci * a_tgt ∧ d_a < g_aci * (1 - a_tgt) ∧ 0 ≤ d_h) ∧
     ((c.tau_d : ℝ) * g_aci + d_a < a_max ∧ c.tau_act ≤ c.tau_d) ∧
-    ((c.M : ℝ) * (1 - a_eff) ≤ beta) ∧
+    ((c.M : ℝ) * (1 - a_eff) ≤ beta ∧ beta < ((c.M + 1 : ℕ) : ℝ) * (1 - a_eff)) ∧
     ((q_lb : ℝ) ≤ (twoRateRatio g_act g_bak) ^ a_eff ∧
       phiTwoRateClosed g_act g_bak a_eff beta c.M ≤ (c.phiUpperRat q_lb : ℝ)) ∧
     (d_h < g_bak * (m_buf - h_fl_eff) ∧
+      h_fl_eff ≤ h_ho ∧
       h_fl_eff + B_max * phiTwoRateClosed g_act g_bak a_eff beta c.M ≤ h_ho ∧
       h_ho < m_buf - d_h / g_bak ∧
       m_buf - d_h / g_bak ≥ h_fl_eff + B_max * phiTwoRateClosed g_act g_bak a_eff beta c.M) := by
   unfold checkConfigCert at hcert
   dsimp only at hcert
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hcert
-  rcases hcert with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ham_q, hga_q⟩, hnum_q⟩, hnum_lt⟩, hgb_q⟩, hgb_lt⟩, hga_lt1⟩, hB_q⟩, hfl_q⟩, hda_nn_q⟩, hda_am_q⟩, hda_lo_q⟩, hda_hi_q⟩, hdh_nn_q⟩, hcap_q⟩, htau_le⟩, hM_q⟩, hq_pos_q⟩, hq_lt1_q⟩, hpow_b⟩, hdh_lt_q⟩, hho_lo_q⟩, hho_hi_q⟩
+  rcases hcert with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨ham_q, hga_q⟩, hnum_q⟩, hnum_lt⟩, hgb_q⟩, hgb_lt⟩, hga_lt1⟩, hB_q⟩, hfl_q⟩, hda_nn_q⟩, hda_am_q⟩, hda_lo_q⟩, hda_hi_q⟩, hdh_nn_q⟩, hcap_q⟩, htau_le⟩, hM_q⟩, hM_hi_q⟩, hq_pos_q⟩, hq_lt1_q⟩, hpow_b⟩, hdh_lt_q⟩, hfl_le_ho_q⟩, hho_lo_q⟩, hho_hi_q⟩
   have ha_max : (0 : ℝ) < (c.a_max : ℝ) := by exact_mod_cast ham_q
   have hg_aci : (0 : ℝ) < (c.g_aci : ℝ) := by exact_mod_cast hga_q
   have hden_pos : 0 < c.a_tgt_den := by omega
@@ -362,6 +368,9 @@ theorem thm12a_checkConfigCert_sound (c : RatConfig) (q_lb : ℚ)
   have hM_r : (c.M : ℝ) * (1 - ((c.a_tgt : ℝ) + (c.d_a : ℝ) / (c.g_aci : ℝ))) ≤
       (c.a_max : ℝ) / (c.g_aci : ℝ) + 1 - (c.a_tgt : ℝ) := by
     rw [← ha_eff_cast, ← hbeta_cast]; exact_mod_cast hM_q
+  have hM_hi_r : (c.a_max : ℝ) / (c.g_aci : ℝ) + 1 - (c.a_tgt : ℝ) <
+      ((c.M + 1 : ℕ) : ℝ) * (1 - ((c.a_tgt : ℝ) + (c.d_a : ℝ) / (c.g_aci : ℝ))) := by
+    rw [← ha_eff_cast, ← hbeta_cast]; exact_mod_cast hM_hi_q
   have hq_pos : (0 : ℝ) < (q_lb : ℝ) := by exact_mod_cast hq_pos_q
   have hq_lt1 : (q_lb : ℝ) < 1 := by exact_mod_cast hq_lt1_q
   have hr_pos : (0 : ℝ) < twoRateRatio (c.g_act : ℝ) (c.g_bak : ℝ) :=
@@ -400,6 +409,8 @@ theorem thm12a_checkConfigCert_sound (c : RatConfig) (q_lb : ℚ)
     rwa [← ha_eff_cast, ← hbeta_cast]
   have hdh_lt_r : (c.d_h : ℝ) < (c.g_bak : ℝ) * ((c.m_buf : ℝ) - (c.h_floor_reactive : ℝ)) := by
     exact_mod_cast hdh_lt_q
+  have hfl_le_ho_r : (c.h_floor_reactive : ℝ) ≤ (c.h_handoff : ℝ) := by
+    exact_mod_cast hfl_le_ho_q
   have hho_lo_r : (c.h_floor_reactive : ℝ) + (c.B_max : ℝ) * (c.phiUpperRat q_lb : ℝ) ≤ (c.h_handoff : ℝ) := by
     exact_mod_cast hho_lo_q
   have hho_hi_r : (c.h_handoff : ℝ) < (c.m_buf : ℝ) - (c.d_h : ℝ) / (c.g_bak : ℝ) := by
@@ -415,9 +426,9 @@ theorem thm12a_checkConfigCert_sound (c : RatConfig) (q_lb : ℚ)
     ⟨hfl_nn, hfl_le_eff⟩,
     ⟨hda_nn, hda_am, hda_lo, hda_hi, hdh_nn⟩,
     ⟨hcap_r, htau_le⟩,
-    hM_r,
+    ⟨hM_r, hM_hi_r⟩,
     ⟨hq_le_rpow, hphi_le⟩,
-    ⟨hdh_lt_r, hho_cert, hho_hi_r, by linarith⟩⟩
+    ⟨hdh_lt_r, hfl_le_ho_r, hho_cert, hho_hi_r, by linarith⟩⟩
 
 
 /-! ## Section 2: Computable Exact-Rational Runtime Shield State Machine & Refinement Theorem -/
@@ -463,57 +474,65 @@ def execWindowAct (s : ExecShieldState) : ℕ :=
 def execPushRing (tau_d : ℕ) (ring : List ℕ) (act : ℕ) : List ℕ :=
   if tau_d == 0 then [] else (ring.drop 1) ++ [act]
 
-/-- Computable O(1) fail-closed tick dispatch returning `(next_state, mode, act ∈ {0, 1})`. -/
+/-- Computable O(1) fail-closed tick dispatch returning `(next_state, mode, act ∈ {0, 1})`.
+    Enforces the single-open-tick protocol (`tick_open`): calling dispatch while a previous
+    tick remains unsettled fails closed to `(staging, act = 0)` with `lag_fault = true`. -/
 def execStepDispatch (c : RatConfig) (s : ExecShieldState) (h_val : ℚ) (simplex_feasible : Bool) :
     ExecShieldState × CompositeMode × ℕ :=
-  let s1 :=
-    if s.in_flight == 0 && s.lag_fault then
-      { s with lag_fault := false, inflight_ring := List.replicate s.tau_d 0 }
-    else
-      s
-  if s1.in_flight > execWindowAct s1 then
-    ({ s1 with lag_fault := true, mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
-      CompositeMode.staging, 0)
-  else if simplex_feasible then
-    if s1.in_flight == 0 && !s1.lag_fault then
-      ({ s1 with mode := CompositeMode.simplex, tick_open := true, pending_act := 0 },
-        CompositeMode.simplex, 0)
-    else
-      ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
-        CompositeMode.staging, 0)
-  else if h_val < s1.h_floor_reactive then
-    ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
-      CompositeMode.staging, 0)
-  else if s1.lag_fault then
-    ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
+  if s.tick_open then
+    ({ s with mode := CompositeMode.staging, lag_fault := true, pending_act := 0 },
       CompositeMode.staging, 0)
   else
-    let mode2 := if s1.mode == CompositeMode.simplex then CompositeMode.staging else s1.mode
-    if mode2 == CompositeMode.staging then
-      if decide (s1.h_handoff ≤ h_val) && (s1.in_flight == 0) then
-        let s_aci :=
-          { s1 with
-            mode := CompositeMode.aci
-            a_conf := c.a_max
-            inflight_ring := List.replicate s1.tau_d 0 }
-        let e_obs := execEObs c s_aci
-        let act : ℕ := if 0 < e_obs then 1 else 0
-        ({ s_aci with tick_open := true, pending_act := act, in_flight := s_aci.in_flight + act },
-          CompositeMode.aci, act)
+    let s1 :=
+      if s.in_flight == 0 && s.lag_fault then
+        { s with lag_fault := false, inflight_ring := List.replicate s.tau_d 0 }
+      else
+        s
+    if s1.in_flight > execWindowAct s1 then
+      ({ s1 with lag_fault := true, mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
+        CompositeMode.staging, 0)
+    else if simplex_feasible then
+      if s1.in_flight == 0 && !s1.lag_fault then
+        ({ s1 with mode := CompositeMode.simplex, tick_open := true, pending_act := 0 },
+          CompositeMode.simplex, 0)
       else
         ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
           CompositeMode.staging, 0)
+    else if h_val < s1.h_floor_reactive then
+      ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
+        CompositeMode.staging, 0)
+    else if s1.lag_fault then
+      ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
+        CompositeMode.staging, 0)
     else
-      let e_obs := execEObs c s1
-      let act : ℕ := if 0 < e_obs then 1 else 0
-      ({ s1 with mode := CompositeMode.aci, tick_open := true, pending_act := act, in_flight := s1.in_flight + act },
-        CompositeMode.aci, act)
+      let mode2 := if s1.mode == CompositeMode.simplex then CompositeMode.staging else s1.mode
+      if mode2 == CompositeMode.staging then
+        if decide (s1.h_handoff ≤ h_val) && (s1.in_flight == 0) then
+          let s_aci :=
+            { s1 with
+              mode := CompositeMode.aci
+              a_conf := c.a_max
+              inflight_ring := List.replicate s1.tau_d 0 }
+          let e_obs := execEObs c s_aci
+          let act : ℕ := if 0 < e_obs then 1 else 0
+          ({ s_aci with tick_open := true, pending_act := act, in_flight := s_aci.in_flight + act },
+            CompositeMode.aci, act)
+        else
+          ({ s1 with mode := CompositeMode.staging, tick_open := true, pending_act := 0 },
+            CompositeMode.staging, 0)
+      else
+        let e_obs := execEObs c s1
+        let act : ℕ := if 0 < e_obs then 1 else 0
+        ({ s1 with mode := CompositeMode.aci, tick_open := true, pending_act := act, in_flight := s1.in_flight + act },
+          CompositeMode.aci, act)
 
 /-- Computable single-tick ACK settlement matching `SelfBoundingShield.settle_tick`,
-    with fail-closed runtime input guards against invalid ACK/breach/perturbation inputs. -/
+    with fail-closed runtime input guards against unsettled ticks (`!tick_open`) and
+    invalid ACK/breach/perturbation inputs. -/
 def execSettleTick (c : RatConfig) (s : ExecShieldState) (ack_count breach_count : ℕ) (eta : ℚ) :
     ExecShieldState :=
   let invalid_input :=
+    !s.tick_open ||
     decide (breach_count > ack_count) ||
     decide (ack_count > s.in_flight) ||
     decide (eta < -c.d_a) ||
@@ -558,29 +577,39 @@ private lemma execPushRing_length (tau_d : ℕ) (ring : List ℕ) (act : ℕ)
   | succ k => simp [hlen]
 
 /--
-Theorem 12b (Exact Refinement of the Computable `ExecShieldState` to the Real-Valued Model):
-Proves that casting the computable rational shield state into `ℝ` refines the formalized
-continuous-real Credit-Escrow and 3-mode composite automaton model with zero drift:
-1. **Exact Real-Cast Escrow Conservation**: `((execEObs c s : ℚ) : ℝ) = (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ)`,
+Theorem 12b (Single-Step Exact-Rational Transition Refinement):
+Proves that casting a single dispatch-and-settle transition of the computable rational
+shield state into `ℝ` refines the formalized Credit-Escrow and 3-mode composite step
+equations with zero drift (multi-step trace transfer into Theorem 5.7, sliding-window
+ring equivalence `inflight_ring.sum = inFlightCount`, and `ℚ` denominator growth under
+arbitrary varying external `eta` are outside this local theorem):
+1. **Exact Real-Cast Escrow Conservation & Tick-Protocol Closure**:
+   `((execEObs c s : ℚ) : ℝ) = (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ)`,
+   `s_mid.in_flight = s.in_flight + act`, `s_mid.tick_open = true`, `s_post.tick_open = false`,
    and for any valid settlement inputs (`breach_count ≤ ack_count`, `ack_count ≤ s_mid.in_flight`,
    `-c.d_a ≤ eta ≤ c.d_a`), settling after dispatch satisfies exact Kung-1994
    conservation `s_post.in_flight + ack_count = s.in_flight + act` and exact real-cast ACI update
    `(s_post.a_conf : ℝ) = sbAciStep (c.a_max : ℝ) (c.g_aci : ℝ) (c.a_tgt : ℝ) (s_mid.a_conf : ℝ) (breach_count : ℝ) + (eta : ℝ)`
    whenever `s_mid.mode = CompositeMode.aci ∨ ack_count > 0`.
-2. **`tau_act ≤ tau_d` and Ring-Length Invariants**: preserved by `execInitShield` (when
-   `c.tau_act ≤ c.tau_d`), `execStepDispatch`, and `execSettleTick`.
-3. **Flushed Entry Guard**: whenever `s.mode ≠ CompositeMode.aci` and `execStepDispatch` enters
-   `CompositeMode.aci`, `s.in_flight = 0`, `(s.h_handoff : ℝ) ≤ (h_val : ℝ)`,
-   `(s.h_floor_reactive : ℝ) ≤ (h_val : ℝ)`, `simplex_feasible = false`, and `s_mid.a_conf = c.a_max`.
+2. **`tau_act ≤ tau_d`, Tick-Init, and Ring-Length Invariants**: preserved by `execInitShield`
+   (`tick_open = false`, `tau_act ≤ tau_d`, `inflight_ring.length = tau_d`), `execStepDispatch`,
+   and `execSettleTick`.
+3. **Flushed Entry Guard**: when `s.tick_open = false`, `s.mode ≠ CompositeMode.aci`, and
+   `execStepDispatch` enters `CompositeMode.aci`, `s.in_flight = 0`,
+   `(s.h_handoff : ℝ) ≤ (h_val : ℝ)`, `(s.h_floor_reactive : ℝ) ≤ (h_val : ℝ)`,
+   `simplex_feasible = false`, and `s_mid.a_conf = c.a_max`.
 4. **Fail-Closed Lockout Rule & Binary Dispatch**: `act ≤ 1`; `m_out ≠ CompositeMode.aci → act = 0`;
-   when continuing inside `CompositeMode.aci`,
+   when `s.tick_open = false` and continuing inside `CompositeMode.aci`,
    `act = if 0 < (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) then 1 else 0`
    (in particular `(s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) ≤ 0 → act = 0`);
    and `(h_val : ℝ) < (s.h_floor_reactive : ℝ) → simplex_feasible = false → m_out = CompositeMode.staging ∧ act = 0`.
-5. **Fail-Closed Invalid-Input Defense**: whenever `ack_count < breach_count`,
-   `s_mid.in_flight < ack_count`, `eta < -c.d_a`, or `c.d_a < eta`, `execSettleTick`
-   latches `mode = CompositeMode.staging` and `lag_fault = true` while preserving
-   `a_conf` and `in_flight` unchanged.
+5. **Fail-Closed Runtime & Tick-Protocol Defense**:
+   (a) double-dispatch (`s.tick_open = true`) fails closed to `m_out = CompositeMode.staging`,
+       `act = 0`, `s_mid.lag_fault = true`, preserving `a_conf` and `in_flight`;
+   (b) settling an unsettled state (`s.tick_open = false` directly into `execSettleTick`) or
+       supplying invalid settlement inputs (`ack_count < breach_count`, `s_mid.in_flight < ack_count`,
+       `eta < -c.d_a`, or `c.d_a < eta`) latches `mode = CompositeMode.staging` and
+       `lag_fault = true` while preserving `a_conf` and `in_flight` unchanged.
 -/
 theorem thm12b_exec_shield_refines_real_model
     (c : RatConfig) (s : ExecShieldState) (h_val : ℚ) (simplex_feasible : Bool)
@@ -590,23 +619,25 @@ theorem thm12b_exec_shield_refines_real_model
     let m_out := res.2.1
     let act := res.2.2
     let s_post := execSettleTick c s_mid ack_count breach_count eta
-    -- (1) Exact real-cast escrow conservation & ACI step refinement (under valid settlement inputs)
+    -- (1) Exact real-cast escrow conservation, tick closure & ACI step refinement
     (((execEObs c s : ℚ) : ℝ) = (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ)) ∧
-    (s_mid.in_flight = s.in_flight + act) ∧
+    (s_mid.in_flight = s.in_flight + act ∧ s_mid.tick_open = true ∧ s_post.tick_open = false) ∧
     (breach_count ≤ ack_count ∧ ack_count ≤ s_mid.in_flight ∧ -c.d_a ≤ eta ∧ eta ≤ c.d_a →
       s_post.in_flight + ack_count = s.in_flight + act) ∧
     (breach_count ≤ ack_count ∧ ack_count ≤ s_mid.in_flight ∧ -c.d_a ≤ eta ∧ eta ≤ c.d_a →
       (s_mid.mode = CompositeMode.aci ∨ 0 < ack_count) →
       (s_post.a_conf : ℝ) =
         sbAciStep (c.a_max : ℝ) (c.g_aci : ℝ) (c.a_tgt : ℝ) (s_mid.a_conf : ℝ) (breach_count : ℝ) + (eta : ℝ)) ∧
-    -- (2) `tau_act <= tau_d` and sliding-window ring length invariants
+    -- (2) `tau_act <= tau_d`, `tick_open = false` init, and sliding-window ring length invariants
     ((c.tau_act ≤ c.tau_d → (execInitShield c).tau_act ≤ (execInitShield c).tau_d) ∧
-      (execInitShield c).inflight_ring.length = (execInitShield c).tau_d) ∧
+      (execInitShield c).inflight_ring.length = (execInitShield c).tau_d ∧
+      (execInitShield c).tick_open = false) ∧
     ((s.tau_act ≤ s.tau_d → s_mid.tau_act ≤ s_mid.tau_d ∧ s_post.tau_act ≤ s_post.tau_d) ∧
       (s.inflight_ring.length = s.tau_d →
         s_mid.inflight_ring.length = s_mid.tau_d ∧ s_post.inflight_ring.length = s_post.tau_d)) ∧
     -- (3) Flushed Entry Guard on transition into `aci`
     (s.mode ≠ CompositeMode.aci → m_out = CompositeMode.aci →
+      s.tick_open = false ∧
       s.in_flight = 0 ∧
       (s.h_handoff : ℝ) ≤ (h_val : ℝ) ∧
       (s.h_floor_reactive : ℝ) ≤ (h_val : ℝ) ∧
@@ -620,22 +651,32 @@ theorem thm12b_exec_shield_refines_real_model
       (s.mode = CompositeMode.aci → (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) ≤ 0 → act = 0) ∧
       ((h_val : ℝ) < (s.h_floor_reactive : ℝ) → simplex_feasible = false →
         m_out = CompositeMode.staging ∧ act = 0)) ∧
-    -- (5) Fail-closed runtime defense under invalid settlement inputs
-    ((ack_count < breach_count ∨ s_mid.in_flight < ack_count ∨ eta < -c.d_a ∨ c.d_a < eta) →
+    -- (5) Fail-closed runtime defense under double-dispatch, unsettled settle, or invalid inputs
+    ((s.tick_open = true →
+      m_out = CompositeMode.staging ∧ act = 0 ∧
+      s_mid.mode = CompositeMode.staging ∧ s_mid.lag_fault = true ∧
+      s_mid.a_conf = s.a_conf ∧ s_mid.in_flight = s.in_flight) ∧
+     (s.tick_open = false →
+      (execSettleTick c s ack_count breach_count eta).mode = CompositeMode.staging ∧
+      (execSettleTick c s ack_count breach_count eta).lag_fault = true ∧
+      (execSettleTick c s ack_count breach_count eta).a_conf = s.a_conf ∧
+      (execSettleTick c s ack_count breach_count eta).in_flight = s.in_flight) ∧
+     ((ack_count < breach_count ∨ s_mid.in_flight < ack_count ∨ eta < -c.d_a ∨ c.d_a < eta) →
       s_post.mode = CompositeMode.staging ∧
       s_post.lag_fault = true ∧
       s_post.a_conf = s_mid.a_conf ∧
-      s_post.in_flight = s_mid.in_flight) := by
+      s_post.in_flight = s_mid.in_flight)) := by
   intro res s_mid m_out act s_post
   have h_eobs_cast : ((execEObs c s : ℚ) : ℝ) = (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) := by
     unfold execEObs; push_cast; rfl
   have h_mid_props :
       s_mid.in_flight = s.in_flight + act ∧
+      s_mid.tick_open = true ∧
       s_mid.tau_d = s.tau_d ∧
       s_mid.tau_act = s.tau_act ∧
       (s.inflight_ring.length = s.tau_d → s_mid.inflight_ring.length = s_mid.tau_d) ∧
       (s.mode ≠ CompositeMode.aci → m_out = CompositeMode.aci →
-        s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ) ∧
+        s.tick_open = false ∧ s.in_flight = 0 ∧ (s.h_handoff : ℝ) ≤ (h_val : ℝ) ∧
         (s.h_floor_reactive : ℝ) ≤ (h_val : ℝ) ∧ simplex_feasible = false ∧
         s_mid.a_conf = c.a_max) ∧
       act ≤ 1 ∧
@@ -643,112 +684,126 @@ theorem thm12b_exec_shield_refines_real_model
       (s.mode = CompositeMode.aci → m_out = CompositeMode.aci →
         act = if 0 < (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) then 1 else 0) ∧
       ((h_val : ℝ) < (s.h_floor_reactive : ℝ) → simplex_feasible = false →
-        m_out = CompositeMode.staging ∧ act = 0) := by
+        m_out = CompositeMode.staging ∧ act = 0) ∧
+      (s.tick_open = true →
+        m_out = CompositeMode.staging ∧ act = 0 ∧
+        s_mid.mode = CompositeMode.staging ∧ s_mid.lag_fault = true ∧
+        s_mid.a_conf = s.a_conf ∧ s_mid.in_flight = s.in_flight) := by
     dsimp only [s_mid, m_out, act, res, execStepDispatch]
-    set s1 := if s.in_flight == 0 && s.lag_fault then
-      { s with lag_fault := false, inflight_ring := List.replicate s.tau_d 0 } else s
-    have hs1_if : s1.in_flight = s.in_flight := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_td : s1.tau_d = s.tau_d := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_ta : s1.tau_act = s.tau_act := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_mode : s1.mode = s.mode := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_ac : s1.a_conf = s.a_conf := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_ho : s1.h_handoff = s.h_handoff := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_fl : s1.h_floor_reactive = s.h_floor_reactive := by dsimp only [s1]; split_ifs <;> rfl
-    have hs1_len : s.inflight_ring.length = s.tau_d → s1.inflight_ring.length = s.tau_d := by
-      intro h; dsimp only [s1]; split_ifs
-      · simp
-      · exact h
-    by_cases hlag : s1.in_flight > execWindowAct s1
-    · simp only [hlag, ↓reduceIte]
-      refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-        (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-    · simp only [hlag, ↓reduceIte]
-      by_cases hsimp : simplex_feasible = true
-      · simp only [hsimp, ↓reduceIte]
-        by_cases hclr : (s1.in_flight == 0 && !s1.lag_fault) = true
-        · simp only [hclr, ↓reduceIte]
-          refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-            (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-        · simp only [hclr, Bool.false_eq_true, ↓reduceIte]
-          refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-            (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-      · simp only [hsimp, Bool.false_eq_true, ↓reduceIte]
-        by_cases hfl : h_val < s1.h_floor_reactive
-        · simp only [hfl, ↓reduceIte]
-          refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-            (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-        · simp only [hfl, ↓reduceIte]
-          have hfl_ge_r : (s.h_floor_reactive : ℝ) ≤ (h_val : ℝ) := by
-            rw [← hs1_fl]; exact_mod_cast (not_lt.mp hfl)
-          by_cases hlf : s1.lag_fault = true
-          · simp only [hlf, ↓reduceIte]
-            refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-              (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-          · simp only [hlf, Bool.false_eq_true, ↓reduceIte]
-            cases hm : s.mode with
-            | aci =>
-              have hm1 : s1.mode = CompositeMode.aci := by rw [hs1_mode, hm]
-              simp only [hm1, beq_iff_eq, reduceCtorEq, ↓reduceIte]
-              have he_iff : (0 < execEObs c s1) ↔
-                  0 < (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) := by
-                unfold execEObs
-                rw [hs1_ac, hs1_if]
-                have hcast : ((s.a_conf - c.g_aci * (s.in_flight : ℚ) : ℚ) : ℝ) =
-                    (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) := by push_cast; rfl
-                rw [← hcast]
-                exact_mod_cast Iff.rfl
-              refine ⟨(by rw [hs1_if]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-                (by simp),
-                (by split_ifs <;> omega),
-                (by simp),
-                (fun _ _ => by simp only [he_iff]),
-                (fun hlt _ => by linarith)⟩
-            | simplex =>
-              have hm1 : s1.mode = CompositeMode.simplex := by rw [hs1_mode, hm]
-              simp only [hm1, beq_self_eq_true, ↓reduceIte]
-              by_cases hentry : (decide (s1.h_handoff ≤ h_val) && (s1.in_flight == 0)) = true
-              · simp only [hentry, ↓reduceIte]
-                simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hentry
-                refine ⟨(by rw [hs1_if]), hs1_td, hs1_ta, (fun _ => by simp [hs1_td]),
-                  (fun _ _ => ⟨by rw [← hs1_if]; exact hentry.2,
-                    by rw [← hs1_ho]; exact_mod_cast hentry.1, hfl_ge_r, trivial, trivial⟩),
+    by_cases hopen : s.tick_open = true
+    · simp [hopen]
+    · simp only [if_neg hopen]
+      have hopen_f : s.tick_open = false := Bool.eq_false_iff.mpr hopen
+      set s1 := if s.in_flight == 0 && s.lag_fault then
+        { s with lag_fault := false, inflight_ring := List.replicate s.tau_d 0 } else s
+      have hs1_if : s1.in_flight = s.in_flight := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_td : s1.tau_d = s.tau_d := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_ta : s1.tau_act = s.tau_act := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_mode : s1.mode = s.mode := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_ac : s1.a_conf = s.a_conf := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_ho : s1.h_handoff = s.h_handoff := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_fl : s1.h_floor_reactive = s.h_floor_reactive := by dsimp only [s1]; split_ifs <;> rfl
+      have hs1_len : s.inflight_ring.length = s.tau_d → s1.inflight_ring.length = s.tau_d := by
+        intro h; dsimp only [s1]; split_ifs
+        · simp
+        · exact h
+      by_cases hlag : s1.in_flight > execWindowAct s1
+      · simp only [hlag, ↓reduceIte]
+        refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+          (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+      · simp only [hlag, ↓reduceIte]
+        by_cases hsimp : simplex_feasible = true
+        · simp only [hsimp, ↓reduceIte]
+          by_cases hclr : (s1.in_flight == 0 && !s1.lag_fault) = true
+          · simp only [hclr, ↓reduceIte]
+            refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+              (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+          · simp only [hclr, Bool.false_eq_true, ↓reduceIte]
+            refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+              (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+        · simp only [hsimp, Bool.false_eq_true, ↓reduceIte]
+          by_cases hfl : h_val < s1.h_floor_reactive
+          · simp only [hfl, ↓reduceIte]
+            refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+              (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+          · simp only [hfl, ↓reduceIte]
+            have hfl_ge_r : (s.h_floor_reactive : ℝ) ≤ (h_val : ℝ) := by
+              rw [← hs1_fl]; exact_mod_cast (not_lt.mp hfl)
+            by_cases hlf : s1.lag_fault = true
+            · simp only [hlf, ↓reduceIte]
+              refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+                (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+            · simp only [hlf, Bool.false_eq_true, ↓reduceIte]
+              cases hm : s.mode with
+              | aci =>
+                have hm1 : s1.mode = CompositeMode.aci := by rw [hs1_mode, hm]
+                simp only [hm1, beq_iff_eq, reduceCtorEq, ↓reduceIte]
+                have he_iff : (0 < execEObs c s1) ↔
+                    0 < (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) := by
+                  unfold execEObs
+                  rw [hs1_ac, hs1_if]
+                  have hcast : ((s.a_conf - c.g_aci * (s.in_flight : ℚ) : ℚ) : ℝ) =
+                      (s.a_conf : ℝ) - (c.g_aci : ℝ) * (s.in_flight : ℝ) := by push_cast; rfl
+                  rw [← hcast]
+                  exact_mod_cast Iff.rfl
+                refine ⟨(by rw [hs1_if]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+                  (by simp),
                   (by split_ifs <;> omega),
                   (by simp),
-                  (by simp),
-                  (fun hlt _ => by linarith)⟩
-              · simp only [hentry, Bool.false_eq_true, ↓reduceIte]
-                refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-                  (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-            | staging =>
-              have hm1 : s1.mode = CompositeMode.staging := by rw [hs1_mode, hm]
-              simp only [hm1, beq_iff_eq, reduceCtorEq, ↓reduceIte]
-              by_cases hentry : (decide (s1.h_handoff ≤ h_val) && (s1.in_flight == 0)) = true
-              · simp only [hentry, ↓reduceIte]
-                simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hentry
-                refine ⟨(by rw [hs1_if]), hs1_td, hs1_ta, (fun _ => by simp [hs1_td]),
-                  (fun _ _ => ⟨by rw [← hs1_if]; exact hentry.2,
-                    by rw [← hs1_ho]; exact_mod_cast hentry.1, hfl_ge_r, trivial, trivial⟩),
-                  (by split_ifs <;> omega),
-                  (by simp),
-                  (by simp),
-                  (fun hlt _ => by linarith)⟩
-              · simp only [hentry, Bool.false_eq_true, ↓reduceIte]
-                refine ⟨(by rw [hs1_if, add_zero]), hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
-                  (by simp), (by omega), (by simp), (by simp), (by simp)⟩
-  rcases h_mid_props with ⟨hmid_if, hmid_td, hmid_ta, hmid_len, hmid_entry, hmid_bin, hmid_nonaci, hmid_aci_rule, hmid_floor⟩
+                  (fun _ _ => by simp only [he_iff]),
+                  (fun hlt _ => by linarith),
+                  (fun h => absurd h hopen)⟩
+              | simplex =>
+                have hm1 : s1.mode = CompositeMode.simplex := by rw [hs1_mode, hm]
+                simp only [hm1, beq_self_eq_true, ↓reduceIte]
+                by_cases hentry : (decide (s1.h_handoff ≤ h_val) && (s1.in_flight == 0)) = true
+                · simp only [hentry, ↓reduceIte]
+                  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hentry
+                  refine ⟨(by rw [hs1_if]), trivial, hs1_td, hs1_ta, (fun _ => by simp [hs1_td]),
+                    (fun _ _ => ⟨hopen_f, by rw [← hs1_if]; exact hentry.2,
+                      by rw [← hs1_ho]; exact_mod_cast hentry.1, hfl_ge_r, trivial, trivial⟩),
+                    (by split_ifs <;> omega),
+                    (by simp),
+                    (by simp),
+                    (fun hlt _ => by linarith),
+                    (fun h => absurd h hopen)⟩
+                · simp only [hentry, Bool.false_eq_true, ↓reduceIte]
+                  refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+                    (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+              | staging =>
+                have hm1 : s1.mode = CompositeMode.staging := by rw [hs1_mode, hm]
+                simp only [hm1, beq_iff_eq, reduceCtorEq, ↓reduceIte]
+                by_cases hentry : (decide (s1.h_handoff ≤ h_val) && (s1.in_flight == 0)) = true
+                · simp only [hentry, ↓reduceIte]
+                  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hentry
+                  refine ⟨(by rw [hs1_if]), trivial, hs1_td, hs1_ta, (fun _ => by simp [hs1_td]),
+                    (fun _ _ => ⟨hopen_f, by rw [← hs1_if]; exact hentry.2,
+                      by rw [← hs1_ho]; exact_mod_cast hentry.1, hfl_ge_r, trivial, trivial⟩),
+                    (by split_ifs <;> omega),
+                    (by simp),
+                    (by simp),
+                    (fun hlt _ => by linarith),
+                    (fun h => absurd h hopen)⟩
+                · simp only [hentry, Bool.false_eq_true, ↓reduceIte]
+                  refine ⟨(by rw [hs1_if, add_zero]), trivial, hs1_td, hs1_ta, (fun h => by rw [hs1_td]; exact hs1_len h),
+                    (by simp), (by omega), (by simp), (by simp), (by simp), (fun h => absurd h hopen)⟩
+  rcases h_mid_props with ⟨hmid_if, hmid_open, hmid_td, hmid_ta, hmid_len, hmid_entry, hmid_bin, hmid_nonaci, hmid_aci_rule, hmid_floor, hmid_dbl⟩
+  have hpost_open : s_post.tick_open = false := by
+    dsimp only [s_post, execSettleTick]
+    split_ifs <;> rfl
   have h_inv_false :
       breach_count ≤ ack_count ∧ ack_count ≤ s_mid.in_flight ∧ -c.d_a ≤ eta ∧ eta ≤ c.d_a →
-      (decide (breach_count > ack_count) || decide (ack_count > s_mid.in_flight) ||
+      (!s_mid.tick_open || decide (breach_count > ack_count) || decide (ack_count > s_mid.in_flight) ||
         decide (eta < -c.d_a) || decide (c.d_a < eta)) = false := by
     rintro ⟨hbr, hack, helo, hehi⟩
     have h1 : ¬ (breach_count > ack_count) := Nat.not_lt.mpr hbr
     have h2 : ¬ (ack_count > s_mid.in_flight) := Nat.not_lt.mpr hack
     have h3 : ¬ (eta < -c.d_a) := not_lt.mpr helo
     have h4 : ¬ (c.d_a < eta) := not_lt.mpr hehi
-    simp [h1, h2, h3, h4]
+    simp [hmid_open, h1, h2, h3, h4]
   have h_inv_true :
       (ack_count < breach_count ∨ s_mid.in_flight < ack_count ∨ eta < -c.d_a ∨ c.d_a < eta) →
-      (decide (breach_count > ack_count) || decide (ack_count > s_mid.in_flight) ||
+      (!s_mid.tick_open || decide (breach_count > ack_count) || decide (ack_count > s_mid.in_flight) ||
         decide (eta < -c.d_a) || decide (c.d_a < eta)) = true := by
     intro hinv
     rcases hinv with h1 | h2 | h3 | h4
@@ -756,8 +811,9 @@ theorem thm12b_exec_shield_refines_real_model
     · simp [gt_iff_lt, h2]
     · simp [h3]
     · simp [h4]
-  refine ⟨h_eobs_cast, hmid_if, ?_, ?_, ⟨fun h => h, by simp [execInitShield]⟩, ⟨?_, ?_⟩, hmid_entry,
-    ⟨hmid_bin, hmid_nonaci, hmid_aci_rule, ?_, hmid_floor⟩, ?_⟩
+  refine ⟨h_eobs_cast, ⟨hmid_if, hmid_open, hpost_open⟩, ?_, ?_,
+    ⟨fun h => h, by simp [execInitShield], rfl⟩, ⟨?_, ?_⟩, hmid_entry,
+    ⟨hmid_bin, hmid_nonaci, hmid_aci_rule, ?_, hmid_floor⟩, ⟨hmid_dbl, ?_, ?_⟩⟩
   · intro hvalid
     have hsp : s_post.in_flight = s_mid.in_flight - ack_count := by
       dsimp only [s_post, execSettleTick]
@@ -792,7 +848,7 @@ theorem thm12b_exec_shield_refines_real_model
     have hml := hmid_len hlen
     refine ⟨hml, ?_⟩
     dsimp only [s_post, execSettleTick]
-    cases (decide (breach_count > ack_count) || decide (ack_count > s_mid.in_flight) ||
+    cases (!s_mid.tick_open || decide (breach_count > ack_count) || decide (ack_count > s_mid.in_flight) ||
         decide (eta < -c.d_a) || decide (c.d_a < eta))
     · simp only [Bool.false_eq_true, ↓reduceIte]
       split_ifs
@@ -805,6 +861,9 @@ theorem thm12b_exec_shield_refines_real_model
     by_cases hmo : m_out = CompositeMode.aci
     · rw [hmid_aci_rule hm hmo, if_neg (not_lt.mpr hle)]
     · exact hmid_nonaci hmo
+  · intro hclosed
+    dsimp only [execSettleTick]
+    simp [hclosed]
   · intro hinv
     dsimp only [s_post, execSettleTick]
     rw [h_inv_true hinv]

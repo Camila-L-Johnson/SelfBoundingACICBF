@@ -8,7 +8,8 @@ local declarations) owned by `SelfBoundingACICBF` across all 8 domain modules.
 Elaboration FAILS with a hard error if:
   1. `auditedDecls` contains any duplicate entry or missing declaration.
   2. Any constant in any `SelfBoundingACICBF.*` module (or current module outside
-     `SelfBoundingACICBF.AxiomAudit`) is a custom `.axiomInfo` or `.opaqueInfo`.
+     `SelfBoundingACICBF.AxiomAudit`) is a custom `.axiomInfo`, `.opaqueInfo`,
+     `unsafe` declaration, or `@[implemented_by]` / `@[extern]` compiler override.
   3. Any theorem, lemma, private helper, or definition depends on any axiom
      outside `{propext, Classical.choice, Quot.sound}` (blocking `sorryAx`,
      `Lean.ofReduceBool`, `Lean.trustCompiler`, and custom axioms).
@@ -142,7 +143,7 @@ elab "#verify_standard_axioms" : command => do
       throwError "AXIOM AUDIT FAILED: missing declaration '{decl}'"
     checkStdAxioms "declaration" decl
   -- 2. Reverse exhaustiveness by MODULE PROVENANCE across ALL owned constants:
-  --    (a) zero custom axioms and zero opaque constants (public, private, or root namespace);
+  --    (a) zero custom axioms, opaque constants, `unsafe` decls, `@[implemented_by]`, or `@[extern]`;
   --    (b) every theorem, lemma, private helper, definition, inductive, constructor, and recursor
   --        uses only standard axioms (blocks `sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler`);
   --    (c) every primary `thm*`/`prop*`/`witness_*` declaration (any nesting depth or visibility)
@@ -152,6 +153,12 @@ elab "#verify_standard_axioms" : command => do
   let mut checkedRecCount : Nat := 0
   for (name, cinfo) in env.constants.toList do
     if isOwnedLibraryConstant env name then
+      if cinfo.isUnsafe then
+        throwError "AXIOM AUDIT FAILED: unsafe declaration '{name}' declared inside SelfBoundingACICBF"
+      if (Lean.Compiler.getImplementedBy? env name).isSome then
+        throwError "AXIOM AUDIT FAILED: @[implemented_by] override on '{name}' declared inside SelfBoundingACICBF"
+      if Lean.isExtern env name then
+        throwError "AXIOM AUDIT FAILED: @[extern] override on '{name}' declared inside SelfBoundingACICBF"
       match cinfo with
       | .axiomInfo _ =>
         throwError "AXIOM AUDIT FAILED: custom axiom '{name}' declared inside SelfBoundingACICBF"

@@ -36,11 +36,11 @@ EXPECTED_AUDITED_DECLS = 64
 EXPECTED_SOURCE_THMS_LEMMAS = 112
 EXPECTED_SOURCE_DEFS = 48
 EXPECTED_SOURCE_TYPES = 3
-EXPECTED_KERNEL_THM_INFO = 464
+EXPECTED_KERNEL_THM_INFO = 467
 EXPECTED_KERNEL_DEFN_INFO = 149
 EXPECTED_KERNEL_REC_INFO = 3
 EXPECTED_Z3_AUDITS = 14
-EXPECTED_BIB_ENTRIES = 34
+EXPECTED_BIB_ENTRIES = 65
 
 EXPECTED_FIGURES = [
     "fig0_architecture_dag.pdf",
@@ -142,6 +142,8 @@ def parse_audited_decls(axiom_check_path: Path) -> Tuple[List[str], List[str]]:
         errors.append("Uncommented `#verify_standard_axioms` command missing in AxiomCheck.lean")
     if "getModuleIdxFor?" not in clean or "privateToUserName" not in clean:
         errors.append("AxiomCheck.lean missing module-provenance (`getModuleIdxFor?`) or `privateToUserName` hardening")
+    if "isUnsafe" not in clean or "getImplementedBy?" not in clean or "isExtern" not in clean:
+        errors.append("AxiomCheck.lean missing `isUnsafe` / `getImplementedBy?` / `isExtern` compiler-override guards")
 
     m = re.search(r"def\s+auditedDecls\s*:\s*List\s+Name\s*:=\s*\[(.*?)\]", clean, flags=re.S)
     if not m:
@@ -755,6 +757,8 @@ def check_parity(repo_root: Path) -> Dict[str, object]:
         errors.append("CITATION.cff still uses legacy flat numbering (Theorems 1-11 / Proposition 8c-V1)")
     if f"{len(audited)} primary" not in cff:
         errors.append(f"CITATION.cff missing updated primary count '{len(audited)} primary'")
+    if total_str not in cff:
+        errors.append(f"CITATION.cff missing exact domain LOC '{total_str}'")
     if "L_{T-t} > 0" in walkthrough:
         errors.append("PROOF_WALKTHROUGH.md still has strict `L_{T-t} > 0` typo (should be `0 <= L_{T-t} < a_t`)")
     if "tests/" not in tpl:

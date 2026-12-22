@@ -543,8 +543,9 @@ def compute_safe_envelope(
         m_eff_f = m_buf_f - d_h_f / g_bak_f
 
     # Zero-delay Theorem 5.2 / Corollary 5.1 drift headroom requires tau_d == 0 and d_a == 0,
-    # with r <= B_tokens and 0 < p_bar_sum < a_tgt. Delayed Credit-Escrow readiness (tau_d > 0,
-    # d_a == 0) is exposed separately via bonferroni_delayed_b_eff_headroom.
+    # with r <= B_tokens and 0 < p_bar_sum < a_tgt. Delayed Credit-Escrow Foster-Lyapunov
+    # readiness (Theorem 6.4, tau_d > 0, d_a == 0) requires (tau_d + 1) * a_tgt <= B_eff
+    # (equivalently tau_d * r + r <= B - tau_d) and is exposed via bonferroni_delayed_b_eff_headroom.
     bonf_ok: Optional[bool] = None
     bonf_delayed_ok: Optional[bool] = None
     if p_bar_f is not None:
@@ -558,7 +559,7 @@ def compute_safe_envelope(
             tau_d > 0
             and d_a_f == 0
             and Fraction(0, 1) < p_bar_f < a_tgt_f
-            and B_eff_f >= a_tgt_f
+            and B_eff_f >= Fraction(tau_d + 1, 1) * a_tgt_f
         )
         if bonf_ok and any(isinstance(v, float) for v in (p_bar_sum, a_tgt, g_aci, a_max)):
             try:
@@ -579,7 +580,7 @@ def compute_safe_envelope(
                 ga_dec = _dec_intent(g_aci)
                 am_dec = _dec_intent(a_max)
                 b_eff_dec = am_dec / ga_dec - Fraction(tau_d, 1)
-                if not (Fraction(0, 1) < pb_dec < at_dec and b_eff_dec >= at_dec):
+                if not (Fraction(0, 1) < pb_dec < at_dec and b_eff_dec >= Fraction(tau_d + 1, 1) * at_dec):
                     ieee754_drift_reasons.append("bonferroni_delayed_b_eff_headroom_decimal_intent")
                     bonf_delayed_ok = False
             except (ValueError, ZeroDivisionError):

@@ -59,7 +59,7 @@ jobs:
           OUT=$(lake env lean -DwarningAsError=true SelfBoundingACICBF/AxiomCheck.lean)
           echo "$OUT"
           echo "$OUT" | grep -Fq "AXIOM AUDIT PASSED: 64/64 primary declarations"
-          echo "$OUT" | grep -Fq "464 elaborated SelfBoundingACICBF .thmInfo constants"
+          echo "$OUT" | grep -Fq "467 elaborated SelfBoundingACICBF .thmInfo constants"
           echo "$OUT" | grep -Fq "149 .defnInfo constants"
           echo "$OUT" | grep -Fq "3 .recInfo constants"
           echo "$OUT" | grep -Fq "strictly within [propext, Classical.choice, Quot.sound]."
@@ -109,6 +109,28 @@ jobs:
               "root_unlisted_thm": (
                   "end SelfBoundingACICBF.AxiomAudit\n"
                   "theorem thm99_unlisted_root : True := trivial\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "unsafe_def": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "namespace SelfBoundingACICBF\n"
+                  "unsafe def sneaky_unsafe : Nat := 0\n"
+                  "end SelfBoundingACICBF\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "impl_by_def": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "namespace SelfBoundingACICBF\n"
+                  "def sneaky_impl_target : Nat := 1\n"
+                  "@[implemented_by sneaky_impl_target] def sneaky_ib : Nat := 0\n"
+                  "end SelfBoundingACICBF\n"
+                  "namespace SelfBoundingACICBF.AxiomAudit\n"
+              ),
+              "extern_def": (
+                  "end SelfBoundingACICBF.AxiomAudit\n"
+                  "namespace SelfBoundingACICBF\n"
+                  "@[extern \"c_sneaky_ext\"] def sneaky_ext : Nat := 0\n"
+                  "end SelfBoundingACICBF\n"
                   "namespace SelfBoundingACICBF.AxiomAudit\n"
               ),
           }

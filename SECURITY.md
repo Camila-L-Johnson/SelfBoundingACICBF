@@ -15,7 +15,7 @@ If you discover a soundness gap, runtime shield guard bypass (e.g., non-finite i
 - **Security Advisories:** https://github.com/Camila-L-Johnson/SelfBoundingACICBF/security/advisories/new
 
 Please include:
-- Affected commit SHA or release tag (`v1.1.0`, etc.) and Python / Lean version
+- Affected commit SHA or release tag (`v1.1.1`, etc.) and Python / Lean version
 - Minimal reproduction script or counterexample input
 - Expected vs. observed invariant or guard behavior
 

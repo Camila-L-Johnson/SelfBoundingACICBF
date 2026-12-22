@@ -4,7 +4,7 @@ SelfBoundingACICBF/TokenBucket.lean
 Module 1 of 8: Self-Bounding ACI Token-Bucket Isomorphism (Theorem 1),
 All-Suffix Weakly-Hard Breach Envelope (Theorem 2), Deterministic Lockout
 Dwell & Right-Limit Pareto Window (Theorem 5), and Pre- and Post-Clamp Bounded
-Rounding Perturbation Bridges (Theorems 7a, 7b, 7c; IEEE-754 Instantiation).
+Rounding Perturbation Bridges (Theorems 7a, 7b, 7c; Abstract Bounded Additive Rounding Model).
 -/
 
 import Mathlib.Tactic
@@ -19,7 +19,8 @@ open Finset
 def sbAciStep (a_max g_aci a_tgt a err : ℝ) : ℝ :=
   min a_max (a + g_aci * (a_tgt - err))
 
-/-- Classical Cruz (1991) discrete-time token-bucket update with refill rate `r` and cap `B`. -/
+/-- Shifted/deficit-preserving discrete-time token-bucket update with refill rate `r` and cap `B`
+    (adapting Cruz 1991's `(sigma, rho)` leaky-bucket dynamics without a zero-floor clamp). -/
 def tokenBucketStep (B r b err : ℝ) : ℝ :=
   min B (b + r - err)
 
@@ -550,7 +551,7 @@ lemma rounding_suffixCap_of_bounds
         exact (mul_lt_mul_iff_right₀ hg).mp h_strict
 
 /--
-Theorem 7a (Pre-Clamp Bounded Rounding Bridge -- IEEE-754 Instantiation):
+Theorem 7a (Pre-Clamp Bounded Rounding Bridge -- Abstract Bounded Additive Rounding Model):
 Under the explicit two-sided guard `d_a < g_aci * min a_tgt (1 - a_tgt)` and pre-clamp
 rounding `a (t+1) = min a_max (a t + g_aci * (a_tgt - err t) + eta t)` with `|eta t| <= d_a`,
 the final-step rounding error `eta_{s+k-1}` cancels identically on breach ticks, preserving

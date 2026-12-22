@@ -283,6 +283,19 @@ class TestShieldHardening(unittest.TestCase):
         )
         self.assertFalse(ev_rnd_del.bonferroni_drift_headroom)
         self.assertTrue(ev_rnd_del.bonferroni_delayed_b_eff_headroom)
+        # Theorem 6.4 delayed Foster-Lyapunov requires B_eff >= (tau_d + 1) * a_tgt, NOT merely B_eff >= a_tgt
+        ev_del_short = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(51, 1000), g_aci=Fraction(1, 100), tau_d=5,
+            m_buf=10, d_a=0, p_bar_sum=Fraction(1, 50),
+        )
+        self.assertFalse(ev_del_short.bonferroni_delayed_b_eff_headroom)
+        ev_del_exact = compute_safe_envelope(
+            g_act=Fraction(1, 5), g_bak=Fraction(1, 20), a_tgt=Fraction(1, 20),
+            a_max=Fraction(53, 1000), g_aci=Fraction(1, 100), tau_d=5,
+            m_buf=10, d_a=0, p_bar_sum=Fraction(1, 50),
+        )
+        self.assertTrue(ev_del_exact.bonferroni_delayed_b_eff_headroom)
 
     def test_damped_authority_o1_near_floor_and_upper_cap(self) -> None:
         # (a) Near-floor subnormal/tiny positive raw_f MUST finish in O(1) without ULP loop hang
@@ -1005,8 +1018,8 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         self.assertTrue(res["ok"], f"Parity check failed: {res['errors']}")
         self.assertEqual(res["audited_decls_count"], 64)
         self.assertEqual(res["source_thms_lemmas_count"], 112)
-        self.assertEqual(res["domain_lean_loc"], 8258)
-        self.assertEqual(res["combined_lean_loc"], 8438)
+        self.assertEqual(res["domain_lean_loc"], 8414)
+        self.assertEqual(res["combined_lean_loc"], 8601)
         self.assertEqual(res["z3_audits"], 14)
 
     def test_cli_under_optimize_flag(self) -> None:
@@ -1062,13 +1075,16 @@ class TestDiagnosticsAndParityHardening(unittest.TestCase):
         self.assertEqual(req_z3.read_bytes().count(b"\r\n"), 0)
         self.assertIn("z3-solver==5.1.0.0", req_z3.read_text(encoding="utf-8"))
 
-        # -O mode, 5x --stdin negative tests, figure parity, tz regex
+        # -O mode, 8x --stdin negative tests, figure parity, tz regex
         self.assertIn("python3 -O shield/reference_shield.py", ci)
         self.assertIn("python3 -O diagnostics/run_diagnostics.py --no-write", ci)
         self.assertIn("python3 -O scripts/generate_figures.py", ci)
         self.assertIn("lake env lean -DwarningAsError=true SelfBoundingACICBF/AxiomCheck.lean", ci)
         self.assertIn('["lake", "env", "lean", "--stdin", "-DwarningAsError=true"]', ci)
         self.assertIn("root_unlisted_thm", ci)
+        self.assertIn("unsafe_def", ci)
+        self.assertIn("impl_by_def", ci)
+        self.assertIn("extern_def", ci)
         self.assertIn("AXIOM AUDIT FAILED:", ci)
         self.assertIn("paper/figures", ci)
         self.assertIn(r"[+-]\d{2}'\d{2}'", ci)

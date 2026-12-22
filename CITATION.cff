@@ -4,7 +4,7 @@ message: "If you use this Lean 4 formalization, reference shield, or diagnostic 
 type: software
 license: Apache-2.0
 version: "1.1.1"
-date-released: "2026-12-15"
+date-released: "2026-12-21"
 repository-code: "https://github.com/Camila-L-Johnson/SelfBoundingACICBF"
 authors:
   - family-names: "Johnson"
@@ -21,7 +21,7 @@ keywords:
 abstract: >-
   Machine-checked Lean 4 (v4.30.0) formalization (64 primary declarations
   within 112 source-authored theorems and lemmas, 48 definitions, and 3
-  inductive/structure types across 8 domain modules totaling 8,258 domain
+  inductive/structure types across 8 domain modules totaling 8,414 domain
   LOC, audited reverse-exhaustively by module provenance), computable
   rational certificate checker and executable shield (ExecutableShield.lean
   and shield_oracle), zero-dependency O(1) exact-Fraction reference shield,

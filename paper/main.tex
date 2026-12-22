@@ -12,6 +12,7 @@
 \usepackage{upquote}
 \usepackage{etoolbox}
 \usepackage{microtype}
+\usepackage{placeins}
 \ifdefined\DisableLigatures
   \DisableLigatures[f,-]{encoding = T1, family = tt*}
 \fi
@@ -111,7 +112,7 @@
 
 \affil*[1]{\orgname{Independent Researcher}, ORCID: \href{https://orcid.org/0009-0000-3565-9014}{0009-0000-3565-9014}}
 
-\abstract{\unboldmath Pairing Adaptive Conformal Inference (ACI) with discrete ISSf-CBFs poses a dilemma: bottom-clamped ACI ($\alpha_{\min}>0$) permits adversarial miss streaks, while unclamped ACI lacks a tight upper cap and emits vacuous full-space prediction sets at $\alpha_t\le 0$ that leave active CBF quadratic programs infeasible. For $\tau_d=0$ ($\gamma_{\mathrm{aci}}>0$, $\alpha_{\mathrm{tgt}},\alpha_{\max}\in(0,1)$, $-\gamma_{\mathrm{aci}}(1-\alpha_{\mathrm{tgt}})<\alpha_0\le\alpha_{\max}$), dropping the lower clamp and invoking a pre-verified interior-restoring backup at $\alpha_t\le 0$ ($e_t=0$) reduces Self-Bounding ACI to a discrete-time, continuous-state deficit (overdraft) token bucket isomorphic to a nonnegative affine-shifted Cruz bucket of capacity $B+1-\alpha_{\mathrm{tgt}}$ ($B=\alpha_{\max}/\gamma_{\mathrm{aci}}$), sharpening Gibbs and Cand\`es's telescoping bound into an all-suffix weakly-hard $(c_k,k)$ cap over every contiguous window $[s,s+k)$ ($\forall s,k\in\mathbb{N}$) for $\infty$-horizon safety and bounded dwell. Mechanized in \textsc{Lean 4} (\texttt{v4.30.0}; 8 domain modules, 8,414 domain LOC, 112 source-authored theorems/lemmas, 48 definitions, 64 primary declarations, 0 \texttt{sorry}/custom axioms), we prove a monotone-concave Abel combinator unifying uniform and two-rate safety on a common scalar barrier with distinct backup equilibria ($m_{\mathrm{bak}}\le m_{\mathrm{buf}}$), additive rates, and infinite-horizon abstract bounded additive rounding over $\mathbb{R}$ (IEEE-754 binding in TCB). We establish universal-$T$ Ces\`aro (and zero-delay conditional stationary) finite-tree history-adapted and constant-FIFO delayed ($\tau_d>0$) Foster--Lyapunov exponential uptime under uniform drift headroom $\Pr(e_t=1\mid\mathcal{F}_t)\le p<\alpha_{\mathrm{tgt}}$ (realized in calibrated conformal deployments via $\alpha_{\max}+\varepsilon_{\mathrm{cal}}\le p<\alpha_{\mathrm{tgt}}$), alongside unified perturbed delayed 3-mode safety under a Flushed Entry Guard with staging escape/deadlock boundaries. Finally, we mechanize ACK-tracked Credit-Escrow with rounding bound $0\le d_a<\min(\alpha_{\max},\gamma_{\mathrm{aci}}\alpha_{\mathrm{tgt}},\gamma_{\mathrm{aci}}(1-\alpha_{\mathrm{tgt}}))$ and $\tau_d\gamma_{\mathrm{aci}}+d_a\le\alpha_{\max}$ (strict $<$ for zero-miss throughput), one-shot outbound actuation-lag shutdown reserve shifting, and a sound computable $\mathbb{Q}$ certificate checker with a single-step exact-rational transition core (\texttt{shield\_oracle}).}
+\abstract{\unboldmath Pairing Adaptive Conformal Inference (ACI) with discrete ISSf-CBFs poses a dilemma: bottom-clamped ACI ($\alpha_{\min}>0$) permits adversarial miss streaks, whereas unclamped ACI emits vacuous sets at $\alpha_t\le 0$ that leave CBF-QPs infeasible. For $\tau_d=0$ ($\gamma_{\mathrm{aci}}>0$, $\alpha_{\mathrm{tgt}},\alpha_{\max}\in(0,1)$, $-\gamma_{\mathrm{aci}}(1-\alpha_{\mathrm{tgt}})<\alpha_0\le\alpha_{\max}$), dropping the lower clamp and invoking a pre-verified interior-restoring backup at $\alpha_t\le 0$ ($e_t=0$) reduces Self-Bounding ACI to a deficit token bucket isomorphic to an affine-shifted Cruz bucket of capacity $B+1-\alpha_{\mathrm{tgt}}$ ($B=\alpha_{\max}/\gamma_{\mathrm{aci}}$), sharpening Gibbs--Cand\`es's telescoping bound into an all-suffix weakly-hard $(c_k,k)$ cap ($\forall s,k\in\mathbb{N}$) for $\infty$-horizon safety and bounded dwell. Mechanized in \textsc{Lean 4} (\texttt{v4.30.0}; 8 domain modules, 8,414 domain LOC, 112 source-authored theorems/lemmas, 48 definitions, 64 primary declarations, 0 \texttt{sorry}/custom axioms), we prove a monotone-concave Abel combinator unifying uniform and two-rate safety with distinct backup equilibria ($m_{\mathrm{bak}}\le m_{\mathrm{buf}}$), additive rates, and $\infty$-horizon bounded additive rounding over $\mathbb{R}$ (IEEE-754 in TCB). We prove universal-$T$ Ces\`aro (and zero-delay conditional stationary) history-adapted and constant-FIFO delayed ($\tau_d>0$) Foster--Lyapunov exponential uptime under $\Pr(e_t=1\mid\mathcal{F}_{t-1})\le p<\alpha_{\mathrm{tgt}}$ ($\alpha_{\max}+\varepsilon_{\mathrm{cal}}\le p$ in calibrated deployments), perturbed delayed 3-mode safety under a Flushed Entry Guard, ACK-tracked Credit-Escrow with $0\le d_a<\min(\alpha_{\max},\gamma_{\mathrm{aci}}\alpha_{\mathrm{tgt}},\gamma_{\mathrm{aci}}(1-\alpha_{\mathrm{tgt}}))$ and $\tau_d\gamma_{\mathrm{aci}}+d_a\le\alpha_{\max}$ ($<$ for zero-miss throughput), one-shot actuation-lag reserve shifting, and a sound computable $\mathbb{Q}$ certificate checker plus single-step exact-rational core (\texttt{shield\_oracle}).}
 
 \keywords{Lean 4, Automated Reasoning, Adaptive Conformal Inference, Control Barrier Functions, Weakly-Hard Real-Time Systems, Credit-Escrow Flow Control}
 
@@ -290,7 +291,7 @@ Approach / Work & Proof Assistant & Plant / Fallback Model & Safety Guarantee & 
 KeYmaera X / VeriPhy~\cite{platzer2018,bohrer2018}, Isabelle ODE~\cite{immler2015} & KeYmaera X / Isabelle/HOL & Continuous nonlinear ODEs & Deterministic continuous dL/ODE & Plant-specific ODE models & Verified float / real & Compiled monitor (\textsc{VeriPhy}, \textsc{ModelPlex}) \\
 Online Conformal~\cite{gibbs2021,gibbs2024,angelopoulos2023pid} & Pen-and-paper & Time-series prediction (no CBF) & Coverage / regret (DtACI, PID) & Zero-delay online feedback & Exact $\R$ & None \\
 Delayed Conformal~\cite{wang2026acmcp,elhalabi2026delayedaci,wang2026caocrc,liu2026bacc} & Pen-and-paper & Forecasting / autoscaling (no CBF) & Delayed coverage / risk & Fixed/variable feedback lag & Exact $\R$ & None \\
-Conformal CBF / HJ \cite{lindemann2023,lindemann2025csm,dixit2023} \cite{zhou2024acc,zhou2026acqp,tayal2025cpncbf} \cite{hsu2025conformal,tabbara2025ensemble,huriot2026} \cite{wu2026,kim2025,mirzaeedodangeh2026} \cite{jahanshahi2026,cui2026cswam} & Pen-and-paper & Nonlinear / PO plants (no verified fallback req.) & Probabilistic / soft / finite-$T$ & Mostly zero-delay & Exact $\R$ & Empirical runtime only \\
+Conformal CBF / HJ~\cite{lindemann2023,lindemann2025csm,dixit2023,zhou2024acc,zhou2026acqp,tayal2025cpncbf,hsu2025conformal,tabbara2025ensemble,huriot2026,wu2026,kim2025,mirzaeedodangeh2026,jahanshahi2026,cui2026cswam} & Pen-and-paper & Nonlinear / PO plants (no verified fallback req.) & Probabilistic / soft / finite-$T$ & Mostly zero-delay & Exact $\R$ & Empirical runtime only \\
 Backup-CBF / Simplex~\cite{sha2001,gurriet2020,bak2014,mitsch2016modelplex} & Plant-specific / dL (\textsc{ModelPlex}) & Continuous-flow $[0,T]$ backup or Simplex & Deterministic via backup policy & Plant-specific / input delay~\cite{jankovic2018} & Exact $\R$ / monitor & Verified monitors~\cite{bak2014,mitsch2016modelplex,bohrer2018} \\
 Weakly-Hard Control~\cite{bernat2001,linsenmayer2017,maggio2024,demaeyer2026,seidel2026} & Pen-and-paper & Discrete/sampled-data plant & Deterministic given fixed $(m,k)$ & Exogenous $(m,k)$ dropouts & Exact $\R$ & None \\
 \textbf{This work (Self-Bounding ACI)} & \textbf{\textsc{Lean 4} \texttt{v4.30.0}} (64 primary, 0 \texttt{sorry}) & \textbf{Abstract scalar ISSf-CBF + pre-verified fallback} & \textbf{Hard $\infty$-horizon scalar ISSf-CBF} + finite-tree uptime & \textbf{Variable ACK escrow; 1-shot shutdown $\tau_{\mathrm{act}}$} & \textbf{Bounded $(d_a,d_h)$ over $\R$; exact $\Q$ core} & \textbf{Sound $\Q$ cert + 1-step $\Q$ transition core (CLI TCB)} \\
@@ -712,7 +713,7 @@ In real deployments, variable feedback delay $\tau_d > 0$ often co-occurs with f
 In Part~(1), clamping yields $\eobs_{t+1} = \amax + \eta_t - \gaci \nflt_{t+1} \ge \amax - d_a - \tau_d\gaci \ge 0$; last-breach telescoping on $\alpha_{\mathrm{true}}$ cancels $e^{\mathrm{obs}}_t$ and matches Theorem~\ref{thm:rounding}(2)'s zero-penalty burst constant. For delay-free dwell, any clamped locked tick ($\mathrm{act}_t = 0$) leaves $\nflt_{t+1} \le \tau_d - 1$ for $\tau_d \ge 1$, forcing $\eobs_{t+1} \ge \gaci > 0$ immediately (or $\amax - d_a > 0$ at $\tau_d = 0$), while unclamped locked ticks rise by at least $\gaci\atgt - d_a$ per tick. Part~(2) applies $\eta_{\tau_d - 1} = -d_a$ at peak pipeline occupancy $\nflt_{\tau_d} = \tau_d$. Part~(3) bounds cumulative shock count over $[0, t)$ by $\min(t, t_{\mathrm{cmd}} + \tau_{\mathrm{act}})$ and exhibits $h_{\mathrm{bad}}(k) = \hfl + \tau_{\mathrm{act}}\Bmax - k(\Bmax + d_h)$.
 \end{proof}
 
-Finally, Theorem~\ref{thm:delayed_fl} closes the delayed uptime gap for constant-FIFO Credit-Escrow channels ($\tau_d > 0$) by lifting the history-adapted Foster--Lyapunov drift analysis to effective decay exponent $\theta(B_{\mathrm{eff}} - \tau_d r)$ where $B_{\mathrm{eff}} := B - \tau_d$.
+Finally, defining the deterministic FIFO lookahead drain $\mathrm{settledBucket}(B, r, b, []) := b$ and $\mathrm{settledBucket}(B, r, b, (e_{\mathrm{old}},\cdot)\!::\!\mathrm{rest}) := \mathrm{settledBucket}(B, r, \mathrm{step}(b, e_{\mathrm{old}}), \mathrm{rest})$ (iterating $\mathrm{step}(\cdot, e) = \min(B, \cdot + r - e)$ across the $\tau_d$ in-flight entries of $q_t$ starting from $b_{\mathrm{conf},t}$), Theorem~\ref{thm:delayed_fl} closes the delayed uptime gap for constant-FIFO Credit-Escrow channels ($\tau_d > 0$) by lifting the history-adapted Foster--Lyapunov drift analysis to effective decay exponent $\theta(B_{\mathrm{eff}} - \tau_d r)$ where $B_{\mathrm{eff}} := B - \tau_d$.
 
 \begin{theorem}[Delayed Constant-FIFO Foster--Lyapunov Exponential Uptime -- \leanid{thm11e\_delayed\_foster\_lyapunov\_uptime}]\label{thm:delayed_fl}
 Let $0 < p < r < 1$, $\tau_d \in \N$, $B_{\mathrm{eff}} := B - \tau_d$ satisfy $(\tau_d + 1)r \le B_{\mathrm{eff}}$, $\theta > 0$ satisfy $\Mpr(\theta) \le 1$, and let $p_{\mathrm{fn}} : \mathrm{List}\;\mathrm{Bool} \to [0, p]$ be any history-dependent adapted policy (zero \texttt{Measure\allowbreak Theory}). Set $C_{\mathrm{act}} := p(e^{\theta(1-r)} - 1)$ and $C_{\mathrm{lock}}^{\mathrm{del}} := e^{\theta(B_{\mathrm{eff}} - \tau_d r)}(1 - e^{-\theta r})$.
@@ -741,9 +742,11 @@ To make the formalization reusable, transparent, and verifiable on modest workst
 
 \subsection{Modular 8-File Lean 4 \texttt{v4.30.0} Architecture and Elaboration Profile}
 
-The formalization targets stable \textsc{Lean 4} \texttt{v4.30.0} with a single direct dependency in \texttt{lakefile.lean} (\texttt{mathlib4 @ v4.30.0}, commit \texttt{c5ea0035}) and strict \texttt{moreLeanArgs := \#["-DwarningAsError=true"]}; all 8 remaining entries in the committed \texttt{lake-manifest.json} (\texttt{plausible}, \texttt{LeanSearchClient}, \texttt{importGraph}, \texttt{proofwidgets}, \texttt{aesop}, \texttt{Qq}, \texttt{batteries}, \texttt{Cli}) are \texttt{inherited: true} transitive dependencies of \texttt{mathlib4} pinned to 40-character commit SHAs with zero direct imports from any domain module. We partition 8,601 physical lines of \textsc{Lean 4} into 8,414 domain LOC (8,183 non-blank lines) across 8 domain modules plus 187 LOC in \texttt{AxiomCheck.lean} (175 non-blank; plus 186 LOC in \texttt{ShieldOracleMain.lean} for standalone CLI \texttt{shield\_oracle} and an 8-line root barrel), forming the acyclic import DAG in Fig.~\ref{fig:arch}. Specifically, \texttt{TokenBucket} (722 LOC; importing \texttt{Mathlib.Tactic} only) feeds \texttt{LinearIssfCbf} (1075 LOC) $\to$ \texttt{TwoRateIssfCbf} (1138 LOC), \texttt{FosterLyapunov} (676 LOC) $\to$ \texttt{CreditEscrowDelay} (1758 LOC), and their join \texttt{CompositeAutomaton} (1025 LOC) $\to$ \texttt{ExecutableShield} (872 LOC), converging in \texttt{Witnesses} (1148 LOC) and \texttt{AxiomCheck} (187 LOC). Domain modules pass scalar hypotheses explicitly rather than bundling records so individual lemmas compose cleanly without coercion overhead, while \texttt{Witnesses.lean} concentrates 5 universally quantified compositional witnesses (up to 428 LOC in \leanid{witness\_coupled\_delay\_lag\_and\_staging}). On an AMD Ryzen 5 7600X workstation (6 vCPUs, 12.0\,GiB Ubuntu 24.04.5 LTS WSL2 VM on a 32\,GiB host) with prebuilt \texttt{mathlib4} \texttt{.olean} caches (\texttt{lake exe cache get}), sequential clean per-module \texttt{lake build} elaboration across all 8 domain modules completes in 82.9\,s with peak RSS 3.70\,GiB (\texttt{AxiomCheck.lean}: 46.4\,s, 3.43\,GiB RSS; \texttt{shield\_oracle} native build: 6.3\,s, 3.41\,GiB RSS):
+The formalization targets stable \textsc{Lean 4} \texttt{v4.30.0} with a single direct dependency in \texttt{lakefile.lean} (\texttt{mathlib4 @ v4.30.0}, commit \texttt{c5ea0035}) and strict \texttt{moreLeanArgs := \#["-DwarningAsError=true"]}; all 8 remaining entries in the committed \texttt{lake-manifest.json} (\texttt{plausible}, \texttt{LeanSearchClient}, \texttt{importGraph}, \texttt{proofwidgets}, \texttt{aesop}, \texttt{Qq}, \texttt{batteries}, \texttt{Cli}) are \texttt{inherited: true} transitive dependencies of \texttt{mathlib4} pinned to 40-character commit SHAs with zero direct imports from any domain module. We partition 8,601 physical lines of \textsc{Lean 4} into 8,414 domain LOC (8,183 non-blank lines) across 8 domain modules plus 187 LOC in \texttt{AxiomCheck.lean} (175 non-blank; plus 186 LOC in \texttt{ShieldOracleMain.lean} for standalone CLI \texttt{shield\_oracle} and an 8-line root barrel), forming the acyclic import DAG in Fig.~\ref{fig:arch}. Specifically, \texttt{TokenBucket} (722 LOC; importing \texttt{Mathlib.Tactic} only) feeds \texttt{LinearIssfCbf} (1075 LOC) $\to$ \texttt{TwoRateIssfCbf} (1138 LOC), \texttt{FosterLyapunov} (676 LOC) $\to$ \texttt{CreditEscrowDelay} (1758 LOC), and their join \texttt{CompositeAutomaton} (1025 LOC) $\to$ \texttt{ExecutableShield} (872 LOC), converging in \texttt{Witnesses} (1148 LOC) and \texttt{AxiomCheck} (187 LOC). Domain modules pass scalar hypotheses explicitly rather than bundling records so individual lemmas compose cleanly without coercion overhead, while \texttt{Witnesses.lean} concentrates 5 universally quantified compositional witnesses (up to 428 LOC in \leanid{witness\_coupled\_delay\_lag\_and\_staging}). On an AMD Ryzen 5 7600X workstation (6 vCPUs, 12.0\,GiB Ubuntu 24.04.5 LTS WSL2 VM on a 32\,GiB host) with prebuilt \texttt{mathlib4} \texttt{.olean} caches (\texttt{lake exe cache get}), sequential clean per-module \texttt{lake build} elaboration across all 8 domain modules completes in 82.9\,s with peak RSS 3.70\,GiB (\texttt{AxiomCheck.lean}: 46.4\,s, 3.43\,GiB RSS; \texttt{shield\_oracle} native build: 6.3\,s, 3.41\,GiB RSS; Table~\ref{tab:elab}).
 
-\begin{center}
+\begin{table}[htbp]
+\caption{Per-module \textsc{Lean 4} \texttt{v4.30.0} code, declaration, and clean-build elaboration profile across all 8 domain modules (8,414 domain LOC; total 82.9\,s is the unrounded sum of the 8 per-module times, and Peak RSS is the maximum across modules).}\label{tab:elab}
+\centering
 \setlength{\tabcolsep}{3.6pt}
 \renewcommand{\arraystretch}{0.82}
 \footnotesize
@@ -763,7 +766,7 @@ Lean 4 Module & LOC & Thms+Lem & Defs & Types & Audited & Elab (s) & Peak RSS (G
 \textbf{Domain Total (8 Modules)} & \textbf{8,414} & \textbf{112} & \textbf{48} & \textbf{3} & \textbf{64} & \textbf{82.9} & \textbf{3.70} \\
 \botrule
 \end{tabular}
-\end{center}
+\end{table}
 
 \subsection{Computable Rational Shield Core and Proof-Engineering Patterns}
 
@@ -811,7 +814,7 @@ elab "#verify_standard_axioms" : command => do
       | .defnInfo _ =>
         checkAx "def" name
         if isPrimaryTheoremName name then throwError "AXIOM AUDIT FAILED: primary def '{name}'"
-      | .inductInfo _ | .ctorInfo _ => checkAx "induct" name
+      | .inductInfo _ | .ctorInfo _ | .recInfo _ => checkAx "induct/rec" name
       | _ => pure ()
 \end{lstlisting}
 \noindent Running \texttt{lake} \texttt{env} \texttt{lean} \texttt{-Dwarning\allowbreak AsError=true} \texttt{Self\allowbreak Bounding\allowbreak ACICBF/\allowbreak Axiom\allowbreak Check.lean} verifies 64/64 primary declarations within 112 source-authored theorems and lemmas (plus 48 definitions and 3 inductive/structure types). It checks all 467 elaborated \texttt{.thmInfo}, 149 \texttt{.defnInfo}, and 3 \texttt{.recInfo} kernel constants strictly inside \texttt{[propext, Classical.choice, Quot.sound]}. Automated negative \texttt{--stdin} tests (8 attacks) injecting \texttt{private axiom}, root-namespace \texttt{axiom}, \texttt{native\_decide} definitions, \texttt{opaque} constants, unlisted root-namespace \texttt{thm*} declarations, \texttt{unsafe} definitions, \texttt{@[implemented\_by]} overrides, and \texttt{@[extern]} overrides all fail closed with exit code $1$ and explicit \texttt{AXIOM AUDIT FAILED} diagnostics. Because this module-provenance check, its dual-query Z3 guard-removal harness, and the acyclic \texttt{check\_paper\_parity.py} script operate solely on Lean environment metadata and LaTeX source syntax, they serve as a lightweight CI complement alongside external replay checkers~\cite{lean4checker,safeverify,lean4lean}.
@@ -829,7 +832,7 @@ A subtle hazard in multi-theorem formalizations is citing one parameter tuple ac
 \end{itemize}}
 \noindent Across all five compositional witnesses, 44/59 non-witness primary declarations are covered directly, transitively, or with zero hypotheses (the remaining 15/59 are auxiliary lemmas, specializations, or explicit counterexample statements).
 
-\begin{table}[t]
+\begin{table}[htbp]
 \caption{Bijective Rosetta map between manuscript results, all 8 modular \textsc{Lean 4} \texttt{v4.30.0} files (8,414 domain LOC), all 64 primary declarations audited in \texttt{AxiomCheck.lean}, and external cross-checks.}\label{tab:declmap}
 \setlength{\tabcolsep}{1.8pt}
 \renewcommand{\arraystretch}{0.76}
@@ -857,11 +860,12 @@ Lean Module (LOC) & Paper Result & Audited \textsc{Lean 4} Declarations (64 Prim
 \end{tabular}
 \end{table}
 
+\FloatBarrier
 \subsection{Empirical Audit of Bugs Caught by Lean 4, Z3, and Review}
 
 Because large language models assisted with algebraic exploration and tactic drafting, a central question for automated reasoning is what concrete defects deterministic checkers actually catch. Table~\ref{tab:bugaudit} catalogs twelve genuine hypothesis, modeling, and runtime-implementation bugs surfaced and eliminated prior to final certification.
 
-\begin{table}[t]
+\begin{table}[htbp]
 \caption{Empirical defect ledger: concrete hypothesis, modeling, and implementation bugs caught by the \textsc{Lean 4} kernel, Z3 SMT counterexample search, and structured adversarial auditing.}\label{tab:bugaudit}
 \setlength{\tabcolsep}{2.8pt}
 \renewcommand{\arraystretch}{0.82}
@@ -897,6 +901,7 @@ Perturbed staging, lag \& witness coherence & Boundary audit & Setting $h_{\math
 \end{tabular}
 \end{table}
 
+\FloatBarrier
 \subsection{Reference Shield, Diagnostics, Z3 Validation, and Benchmark Protocol}
 
 To bridge formal theorems and deployable control code without heavy dependencies, the artifact ships six lightweight Python tools (all read-only mount safe via \texttt{--no-write} and immune to \texttt{python3 -O} assertion stripping) alongside compiled \texttt{shield\_oracle}:
@@ -910,7 +915,7 @@ To bridge formal theorems and deployable control code without heavy dependencies
   \item \textbf{\texttt{tests/test\_hardening\_regressions.py} (pure stdlib \texttt{unittest}):} Exercises shield edge cases, diagnostics guards, parity negative mutations, CI supply-chain pinning, and deterministic PDF metadata under normal and \texttt{-O} execution.
 \end{itemize}}
 
-\begin{table}[t]
+\begin{table}[htbp]
 \caption{Quantitative runtime latency, \texttt{cert} scaling, and 20-seed empirical evaluation (\texttt{scripts/benchmark\_evaluation.py}, AMD Ryzen 5 7600X, 6 vCPUs, 12.0\,GiB Ubuntu 24.04.5 LTS WSL2 VM on 32\,GiB host).}\label{tab:empirical}
 \setlength{\tabcolsep}{2.3pt}
 \renewcommand{\arraystretch}{0.76}
@@ -936,7 +941,7 @@ Foster--Lyapunov MC ($B=5, r=0.05, p=0.02$) & $20$ seeds $\times 20\mathrm{k}$ &
 \end{tabular}
 \end{table}
 
-\begin{table}[t]
+\begin{table}[htbp]
 \caption{Independent dual-query Z3 \texttt{5.1.0.0} audit map (manually authored Python Z3 API queries outside the \textsc{Lean 4} TCB; hash-locked \texttt{requirements-z3.txt}, 30\,s per-query timeout, seed \texttt{42}, AMD Ryzen 5 7600X Windows 11 host; 73/73 sub-queries pass in 939.1\,ms total).}\label{tab:z3audits}
 \setlength{\tabcolsep}{2.0pt}
 \renewcommand{\arraystretch}{0.75}
@@ -974,6 +979,7 @@ For full reproducibility, the closed-loop evaluations in Checks~7, 10, and~11 fo
 \end{enumerate}
 \noindent Our empirical suite deliberately focuses on a transparent 1D double-integrator quadrotor wall-avoidance model and synthetic Bernoulli exact-rational sweeps (without a trained neural predictor, empirical conformal quantile estimator, or active CBF-QP solver) to match the mechanized scalar barrier theory; extending closed-loop experiments to learned predictors and higher-dimensional nonlinear robotic plants remains outside the present formalization scope. Continuous integration (\texttt{.github/workflows/verify.yml}) reproduces the Lean, Python, Z3, figure, and LaTeX checks on \texttt{ubuntu-latest}, while canonical unclamped ACI is contrasted analytically rather than simulated because $\alpha_t \le 0$ emits full-space sets that render the active CBF-QP infeasible.
 
+\FloatBarrier
 %% ============================================================================
 \section{Conclusion and Future Work}\label{sec:conclusion}
 %% ============================================================================
